@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishSingleFile)' == 'true' and '$(TrialLicenses)' != ''">
+    <RuntimeHostConfigurationOption Include="ResearchWorkbench.Trial" Value="true" />
+    <Content Include="$(TrialLicenses)/**/*" Link="Licenses/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../node_modules/pdfjs-dist/web/pdf_viewer.css" Link="Reader/pdf_viewer.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Reader/**/*;Samples/**/*;sites.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../node_modules/pdfjs-dist/build/pdf.mjs;../../node_modules/pdfjs-dist/build/pdf.worker.mjs;../../node_modules/pdfjs-dist/LICENSE" Link="Reader/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../node_modules/pdfjs-dist/cmaps/**/*" Link="Reader/cmaps/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../node_modules/pdfjs-dist/standard_fonts/**/*" Link="Reader/standard_fonts/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../node_modules/pdfjs-dist/wasm/**/*" Link="Reader/wasm/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../node_modules/pdfjs-dist/iccs/**/*" Link="Reader/iccs/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequirePdfJs" BeforeTargets="PrepareForBuild" Condition="!Exists('../../node_modules/pdfjs-dist/build/pdf.mjs')">
+    <Error Text="Run npm ci --ignore-scripts --omit=optional before building." />
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="../ResearchWorkbench.Application/ResearchWorkbench.Application.csproj" />
+    <ProjectReference Include="../ResearchWorkbench.Infrastructure/ResearchWorkbench.Infrastructure.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+</Project>

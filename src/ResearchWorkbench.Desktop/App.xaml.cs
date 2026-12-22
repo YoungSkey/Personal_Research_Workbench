@@ -1,0 +1,128 @@
+global using System.IO;
+global using System.Windows;
+global using ResearchWorkbench.Application;
+global using ResearchWorkbench.Domain;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
+using ResearchWorkbench.Infrastructure;
+
+namespace ResearchWorkbench.Desktop;
+
+public partial class App : System.Windows.Application
+{
+    private IWorkspace? library;
+    private ApprovedFetch? client;
+    private IAudit? audit;
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        bool trial = AppContext.TryGetSwitch("ResearchWorkbench.Trial",out var enabled) && enabled;
+        bool sample = e.Args.Contains("--sample") || (trial && !e.Args.Contains("--personal"));
+        if (!sample && e.Args.Contains("--smoke")) { Shutdown(2); return; }
+        bool smoke = sample && e.Args.Contains("--smoke");
+        string data = smoke ? Path.GetFullPath("artifacts/smoke") :
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResearchWorkbench");
+        var paths = Locations.ForUser(data, sample);
+        if(smoke)Directory.CreateDirectory(data);
+        try
+        {
+            if (!sample)
+            {
+                var pointer = Path.Combine(paths.Home, "library.txt");
+                if (File.Exists(pointer)) paths = paths with { Library = await File.ReadAllTextAsync(pointer) };
+                else
+                {
+                    if (MessageBox.Show($"在以下位置新建空白资料库？\n{paths.Library}\n本版仅供试用，请勿迁入日常资料。", "个人科研工作台",
+                        MessageBoxButton.OKCancel) != MessageBoxResult.OK) { Shutdown(); return; }
+                }
+            }
+            audit = new LocalAudit(paths);
+            bool rejected;
+            try { (library,rejected) = await Library.OpenConfiguredAsync(paths, allowUpgrade:sample); }
+            catch (WorkbenchException ex) when (!sample && ex.Code == Failure.UpgradeRequired)
+            {
+                if (MessageBox.Show($"是否升级此资料库？\n{paths.Library}\n升级前会保存数据库快照，快照不含附件。请先另存整库备份，旧版程序将无法打开升级后的库。",
+                    "升级资料库", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                { Shutdown(); return; }
+                (library,rejected) = await Library.OpenConfiguredAsync(paths, allowUpgrade:true);
+            }
+            audit.Record(EventName.Started);
+            string? runtime = null;
+            try
+            {
+                if (!sample || !e.Args.Contains("--no-webview"))
+                    runtime = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            }
+            catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or DllNotFoundException or System.Runtime.InteropServices.COMException)
+            { runtime=null; }
+            if(string.IsNullOrWhiteSpace(runtime))
+            {
+                runtime=null;
+                audit.Record(EventName.RuntimeMissing, Failure.RuntimeMissing);
+            }
+            ApplyAppearance(0);
+            AccessPolicy policy;
+            try { policy=PolicyLoader.Load(Path.Combine(AppContext.BaseDirectory,"sites.json"),sample); }
+            catch(Exception ex) when (ex is IOException or WorkbenchException or System.Text.Json.JsonException)
+            { policy=new([]); audit.Record(EventName.Error,Failure.PolicyDenied); }
+            byte[]? demo=sample?await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory,"Samples","B","paper.pdf")):null;
+            client=new ApprovedFetch(policy,demo==null?null:new SampleSource(demo),smoke?new OfflineArxiv(demo!):null);
+            var window = new MainWindow(library,audit,runtime,policy,client,demo);
+            MainWindow = window;
+            window.Closed += (_, _) => Shutdown();
+            window.Show();
+            await window.StartAsync(smoke && e.Args.Contains("--reopen"));
+            await window.ShowLibraryStatusAsync(rejected);
+            if (smoke) await window.SmokeAsync(e.Args);
+        }
+        catch (Exception ex)
+        {
+            var cause = ex is WorkbenchException error ? error.Code : Failure.WriteFailed;
+            audit?.Record(EventName.Error, cause);
+            if (smoke)
+            {
+                Directory.CreateDirectory(data);
+                await File.WriteAllTextAsync(Path.Combine(data, "error.txt"), ex.GetType().Name+" "+cause+"\n"+
+                    string.Join("\n",new System.Diagnostics.StackTrace(ex,false).GetFrames()
+                        .Select(frame=>frame.GetMethod()).Where(m=>m?.DeclaringType?.Namespace?.StartsWith("ResearchWorkbench.")==true)
+                        .Select(m=>m!.DeclaringType!.Name+"."+m.Name)));
+            }
+            else MessageBox.Show(cause switch
+            {
+                Failure.LibraryBusy => "资料库正在使用，请切回已打开的窗口。",
+                Failure.SchemaTooNew => "资料库版本较新。请使用兼容版本打开。",
+                _ => "无法打开资料库。请检查空间、目录权限和资料库完整性。"
+            }, "个人科研工作台");
+            Shutdown(1);
+        }
+    }
+    public static void ApplyAppearance(int choice)
+    {
+        var resources=Current.Resources;
+        bool dark=choice==1 || (choice==2 && Microsoft.Win32.Registry.GetValue(
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0);
+#pragma warning disable WPF0001
+        Current.ThemeMode=dark?System.Windows.ThemeMode.Dark:System.Windows.ThemeMode.Light;
+#pragma warning restore WPF0001
+        foreach(var (key,light,night) in new[]{
+            ("Surface","#FFFFFF","#202932"),("Canvas","#F5F7FA","#19212B"),("Top","#EEF3FA","#151E28"),
+            ("Tint","#E5F0FF","#233F60"),("Ink","#172B3A","#EDF3FA"),("Accent","#155BA4","#1764A9"),
+            ("Link","#155BA4","#97C7FF"),("Muted","#5D7188","#B4C4D8"),("Line","#DEE5EE","#374556"),
+            ("Rule","#E9EEF4","#303D4D"),("Good","#10755C","#80D9BE"),("Warn","#A36211","#F0C479"),
+            ("Danger","#C84640","#FF9087")})
+            resources[key]=SystemParameters.HighContrast?key switch
+            {
+                "Top" or "Canvas" or "Surface" or "Tint"=>SystemColors.WindowBrush,
+                "Accent"=>SystemColors.HighlightBrush,
+                _=>SystemColors.WindowTextBrush
+            }:new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark?night:light));
+    }
+    protected override void OnExit(ExitEventArgs e)
+    {
+        client?.Dispose();
+        library?.Dispose();
+        audit?.Record(EventName.Closed);
+        audit?.Dispose();
+        base.OnExit(e);
+    }
+}

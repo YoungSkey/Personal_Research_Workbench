@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../ResearchWorkbench.Domain/ResearchWorkbench.Domain.csproj" />
+  </ItemGroup>
+</Project>

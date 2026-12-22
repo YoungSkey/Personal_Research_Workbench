@@ -1,0 +1,29 @@
+# 默认忽略所有文件，仅开放下列路径
+*
+!/.gitignore
+!/README.md
+!/Directory.Build.props
+!/global.json
+!/NuGet.Config
+!/package.json
+!/package-lock.json
+
+# .NET 项目和源码
+!/src/
+!/src/ResearchWorkbench.*/
+!/src/*/*.csproj
+!/src/*/packages.lock.json
+!/src/*/*.cs
+!/src/ResearchWorkbench.Desktop/*.xaml
+!/src/ResearchWorkbench.Desktop/app.manifest
+!/src/ResearchWorkbench.Desktop/sites.json
+
+# PDF 阅读器
+!/src/ResearchWorkbench.Desktop/Reader/
+!/src/ResearchWorkbench.Desktop/Reader/*.html
+!/src/ResearchWorkbench.Desktop/Reader/*.css
+!/src/ResearchWorkbench.Desktop/Reader/*.mjs
+
+# 样例生成脚本
+!/scripts/
+!/scripts/Samples.py

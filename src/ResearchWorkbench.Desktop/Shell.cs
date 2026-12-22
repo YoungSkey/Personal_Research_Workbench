@@ -1,0 +1,335 @@
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace ResearchWorkbench.Desktop;
+
+public partial class MainWindow
+{
+    // 0 library, 1 reading, 2 lookup/browser, 3 citation, 4 tasks, 5 settings, 6 import
+    private int toolParent,editParent;
+    private bool singleDetail,singleNav,outlineHidden,configuring=true,notes,showShortLookup;
+    private bool inspectorHidden,resumeBrowser;
+    private readonly SemaphoreSlim preferenceGate=new(1);
+    private double sidebar=216,detailWidth=336,webFraction=.44;
+    private bool Animate=>Motion.IsChecked==true && SystemParameters.ClientAreaAnimation;
+    private string Preferences=>Path.Combine(library.Paths.Home,"appearance.txt");
+    private static Visibility Show(bool yes)=>yes?Visibility.Visible:Visibility.Collapsed;
+
+    private void ConfigureShell()
+    {
+        vm.PropertyChanged+=(_,args)=>{
+            if(args.PropertyName==nameof(vm.Jobs))RenderJobs();
+            if(args.PropertyName==nameof(vm.Papers))
+                Results.Visibility=Matches.Visibility=Show(vm.Papers.Length>0);
+        };
+        LibraryPanel.SizeChanged+=(_,e)=>{
+            double width=e.NewSize.Width;
+            TagHeader.Visibility=Show(width>=730);
+            FullHeader.Visibility=Show(width>=580);
+            FilterButton.Visibility=Show(width>=712);
+            CountLabel.Visibility=Show(width>=670);
+            LibraryTitle.MaxWidth=width<610?90:176;
+            QueryPanel.Width=Math.Clamp(width-(width>=712?532:width>=610?445:355),100,345);
+            NavToggle.Visibility=Show(ActualWidth<1280 || outlineHidden);
+            CompactDetails.Visibility=Show(ActualWidth<960);
+            QueryPanel.Margin=new Thickness(ActualWidth>=1280?Math.Max(16,width-812):6,0,9,0);
+            SearchHint.Visibility=Show(QueryPanel.Width>285 && LibraryQuery.Text=="");
+        };
+        Reading.SizeChanged+=(_,e)=>{
+            bool wrap=e.NewSize.Width<772;
+            VersionLabel.Visibility=Show(wrap && e.NewSize.Width>=530 || e.NewSize.Width>=862);
+            Grid.SetRow(ReaderTools,wrap?1:0);
+            Grid.SetColumn(ReaderTools,wrap?0:2);
+            Grid.SetColumnSpan(ReaderTools,wrap?3:1);
+        };
+        Layout();
+    }
+    private async Task LoadPreferencesAsync()
+    {
+        var options=File.Exists(Preferences)?await File.ReadAllLinesAsync(Preferences):[];
+        Appearance.SelectedIndex=int.TryParse(options.FirstOrDefault(),out var n) && n is >=0 and <=2?n:0;
+        Motion.IsChecked=options.ElementAtOrDefault(1)!="off";
+        reader.Continuous=options.ElementAtOrDefault(2)=="continuous";
+        inspectorHidden=options.ElementAtOrDefault(3)=="hidden";
+        if(int.TryParse(options.ElementAtOrDefault(4),out var width))detailWidth=Math.Clamp(width,292,720);
+        if(int.TryParse(options.ElementAtOrDefault(5),out var ratio))webFraction=Math.Clamp(ratio,1,999)/1000d;
+        Highlight(ContinuousTool,reader.Continuous);
+        configuring=false;
+        App.ApplyAppearance(Appearance.SelectedIndex);
+    }
+    private void SavePreferences()
+    {
+        if(configuring)return;
+        string[] settings=[Appearance.SelectedIndex.ToString(),Motion.IsChecked==true?"on":"off",
+            reader.Continuous?"continuous":"single",inspectorHidden?"hidden":"visible",
+            Math.Round(detailWidth).ToString(),Math.Round(webFraction*1000).ToString()];
+        Run(async ()=>{
+            await preferenceGate.WaitAsync();
+            try {await File.WriteAllLinesAsync(Preferences,settings);}
+            finally {preferenceGate.Release();}
+        });
+    }
+    private void AppearanceChanged(object s,SelectionChangedEventArgs e)
+    {
+        if(configuring)return;
+        App.ApplyAppearance(Appearance.SelectedIndex);
+        SavePreferences();
+    }
+    private void MotionChanged(object s,RoutedEventArgs e)=>SavePreferences();
+    private void UpdateShortcuts()
+    {
+        DemoShortcut.Visibility=Show(demo!=null);
+        ScholarShortcut.IsEnabled=policy.Enabled(Site.Scholar);
+        CnkiShortcut.IsEnabled=policy.Enabled(Site.Cnki);
+    }
+    private void MinimizeClick(object s,RoutedEventArgs e)=>SystemCommands.MinimizeWindow(this);
+    private void MaximizeClick(object s,RoutedEventArgs e)
+    {
+        if(WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    private void WindowStateChanged(object? s,EventArgs e)
+    {
+        bool max=WindowState==WindowState.Maximized;
+        Maximize.Content=max?"Restore":"Maximize";
+        Root.Margin=new Thickness(max?8:0);
+    }
+    private void CloseClick(object s,RoutedEventArgs e)=>Close();
+    private void SettingsClick(object s,RoutedEventArgs e)=>Navigate(5);
+    private void JobsClick(object s,RoutedEventArgs e){Navigate(4);Run(vm.RefreshJobsAsync);}
+    private void BackClick(object s,RoutedEventArgs e)
+    {
+        if(pane==3 && saving)return;
+        if(pane==3){Navigate(editParent);revising=null;}
+        else if(pane>=4)Navigate(toolParent);
+        else if(singleDetail || singleNav){singleDetail=singleNav=false;Layout();}
+        else if(pane==2 || vm.Origin!=null)ReturnClick(s,e);
+        else if(pane==0)LibraryQuery.Clear();
+        if(pane==0)vm.Reset();
+    }
+    private void ViewReading(object s,RoutedEventArgs e)
+    {
+        if(vm.Current==null)return;
+        if(vm.Origin?.Original?.Id==vm.Current.Id)vm.Reset();
+        notes=true;
+        Navigate(1);
+        Reader.Focus();
+    }
+    private void ToggleNavigation(object s,RoutedEventArgs e)
+    {
+        if(pane==2 && vm.Current!=null)Navigate(1);
+        if(ActualWidth<1280){singleNav=!singleNav;singleDetail=false;}
+        else outlineHidden=!outlineHidden;
+        Layout();
+    }
+    private void SplitterReleased(object s,DragCompletedEventArgs e)
+    {
+        if(s==LeftSplit)sidebar=LeftWidth.ActualWidth;
+        else RememberRightWidth();
+    }
+    private void RememberRightWidth()
+    {
+        if(!RightSplit.IsVisible || Body.ActualWidth<=0)return;
+        if(pane is 2 or 3)webFraction=RightWidth.ActualWidth/Body.ActualWidth;
+        else detailWidth=RightWidth.ActualWidth;
+        SavePreferences();
+    }
+    private void SplitterKeyUp(object s,KeyEventArgs e)
+    {
+        if(e.Key is Key.Left or Key.Right)RememberRightWidth();
+    }
+    private void ResetRightWidth(object s,MouseButtonEventArgs e)
+    {
+        e.Handled=true;
+        if(pane is 2 or 3)webFraction=.44;
+        else detailWidth=336;
+        Layout();
+        SavePreferences();
+    }
+    private void ToggleRight(object s,RoutedEventArgs e)
+    {
+        if(pane==2)
+        {
+            Navigate(vm.Current==null?0:1,true);
+        }
+        else if(resumeBrowser)Navigate(2);
+        else if(pane is 0 or 1)
+        {
+            if(ActualWidth<960){singleDetail=!singleDetail;singleNav=false;}
+            else {inspectorHidden=!inspectorHidden;singleDetail=false;SavePreferences();}
+            Layout();
+            if(Inspector.IsVisible)RefreshInspector();
+        }
+        if(Reading.IsVisible)Reader.Focus();
+    }
+    private void KeyPressed(object s,KeyEventArgs e)
+    {
+        if(e.Key==Key.ImeProcessed)return;
+        if(dragCandidate!=null && e.Key==Key.Escape){CancelPaperDrag();e.Handled=true;return;}
+        if(protection!=null)
+        {
+            if(e.Key==Key.Escape)CancelProtection(s,e);
+            e.Handled=true;
+            return;
+        }
+        if(e.Key==Key.Escape && pane is 1 or 2 && activeTool!=""){reader.Tool("");e.Handled=true;return;}
+        if(e.Key==Key.Escape){BackClick(s,e);e.Handled=true;}
+        else if(e.Key==Key.F6)
+        {
+            if(pane==0 && vm.Current!=null)ViewReading(s,e);
+            else if(pane is 0 or 1)ShowSide(s,e);
+            else ShowLibrary(s,e);
+            e.Handled=true;
+        }
+        else if(Keyboard.Modifiers==ModifierKeys.Control && e.Key is Key.L or Key.K or Key.O or Key.S or Key.F or Key.W)
+        {
+            if(e.IsRepeat){e.Handled=true;return;}
+            switch(e.Key)
+            {
+                case Key.L:
+                    ShowSide(s,e);AddressBox.Focus();AddressBox.SelectAll();break;
+                case Key.K:
+                    ShowSide(s,e);SetShortLookup(true);break;
+                case Key.O when pane!=3:
+                    if(pane!=6)BatchClick(s,e);
+                    if(pane==6)PickFiles(s,e);
+                    break;
+                case Key.S when Notes.IsVisible: SaveNoteClick(s,e);break;
+                case Key.F when pane==0:
+                    singleNav=singleDetail=false;Layout();
+                    LibraryQuery.Focus();LibraryQuery.SelectAll();break;
+                case Key.F when pane==1 && Reader.IsVisible: FindInPdf(s,e);break;
+                case Key.W when pane==1: CloseActiveReadingTab();break;
+                default:return;
+            }
+            e.Handled=true;
+        }
+    }
+    private void ToggleLookup(object s,RoutedEventArgs e)=>SetShortLookup(!showShortLookup);
+    private void SetShortLookup(bool show)
+    {
+        showShortLookup=show;
+        Layout();
+        if(show){SearchBox.Focus();SearchBox.SelectAll();}
+    }
+    private void Resize(object s,SizeChangedEventArgs e)=>Layout();
+    private void ExpandClick(object s,RoutedEventArgs e){expanded=!expanded;Navigate(2);}
+    private static void Highlight(Button tab,bool on,bool page=false)
+    {
+        if(on)
+        {
+            tab.SetResourceReference(BackgroundProperty,page?"Surface":"Tint");
+            tab.SetResourceReference(ForegroundProperty,"Link");
+            tab.FontWeight=FontWeights.SemiBold;
+        }
+        else {tab.ClearValue(BackgroundProperty);tab.ClearValue(ForegroundProperty);tab.ClearValue(FontWeightProperty);}
+    }
+    private void Fade(FrameworkElement element,int duration=165,double offset=0)
+    {
+        if(!Animate || !IsLoaded || !element.IsVisible)return;
+        var ease=new CubicEase{EasingMode=EasingMode.EaseOut};
+        var time=TimeSpan.FromMilliseconds(duration);
+        element.BeginAnimation(OpacityProperty,new DoubleAnimation(.25,1,time){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+        if(offset==0)return;
+        var slide=new TranslateTransform();
+        element.RenderTransform=slide;
+        slide.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(offset,0,time){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+    }
+    private void Navigate(int next,bool hideBrowser=false)
+    {
+        resumeBrowser=hideBrowser;
+        int old=pane;
+        if(old!=2 || next!=2)showShortLookup=false;
+        if(next!=1)openRequest++;
+        bool visible=Reading.IsVisible;
+        double center=LeftWidth.ActualWidth+MiddleWidth.ActualWidth/2;
+        if(next>=4 && old<4 && !(old==3 && editParent==next))toolParent=old;
+        if(next<2)expanded=false;
+        pane=next;
+        singleDetail=singleNav=false;
+        Layout();
+        if(next<2)RefreshInspector();
+        if(next==4)RenderJobs();
+        if(next==6)BatchHint();
+        if(!Animate || !IsLoaded)return;
+        if(visible && Reading.IsVisible && ready && (old!=next || next==2))
+        {
+            Dispatcher.InvokeAsync(()=>{
+                if(!Reading.IsVisible || Reader.CoreWebView2==null)return;
+                int dx=(int)Math.Round(center-LeftWidth.ActualWidth-MiddleWidth.ActualWidth/2);
+                if(Math.Abs(dx)>2)Run(()=>Reader.CoreWebView2.ExecuteScriptAsync($"window.slidePage?.({dx})"));
+            },System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+        if(next==old)return;
+        if(next==0)Fade(LibraryPanel,180);
+        if(next<2){Fade(Navigation);Fade(Inspector,180,8);}
+        else if(next==2)Fade(BrowserPane,220);
+        else if(next==3)Fade(EditorPane,150,12);
+        else Fade(ToolContent);
+    }
+    private void Layout()
+    {
+        if(StatusScope==null)return;
+        double w=ActualWidth>0?ActualWidth:Width;
+        bool compact=w<960,side=pane is 2 or 3,tools=pane>=4;
+        bool left=pane<2 && (dragActive!=null || (compact?singleNav:w>=1280?!outlineHidden:singleNav));
+        bool middle=!tools && (side?vm.Current!=null && !expanded && !compact:!compact || !(singleNav || singleDetail));
+        bool detail=pane<2 && !resumeBrowser && (compact?singleDetail:!inspectorHidden);
+        RightToggle.Visibility=Show(pane<=2);
+        RightToggle.ToolTip=resumeBrowser?"恢复浏览器侧栏":detail || pane==2?"隐藏右侧栏":"显示右侧栏";
+        RightToggle.RenderTransformOrigin=new Point(.5,.5);
+        RightToggle.RenderTransform=new ScaleTransform(detail || pane==2?1:-1,1);
+        bool right=side || detail;
+        Brand.Visibility=Show(w>=1110);
+        Mode.Visibility=Show(w>=710);
+        StatusScope.Visibility=Show(w>=600);
+        LibraryTab.Visibility=Show(w>=570 || pane==0 || pane==1);
+        PdfTabsScroll.Visibility=Show(readingTabs.Count>0);
+        OtherTab.Content=pane switch {2=>"浏览器",3=>"收录与校对",4=>"任务中心",5=>"设置",6=>"导入文献",_=>""};
+        OtherTab.Visibility=Show((side || tools) && w>=680);
+        ReturnButton.Visibility=Show((vm.Origin?.Original!=null || side) && !tools);
+        BrowseButton.Visibility=Show(!side && !tools && w>=600);
+        JobsButton.Visibility=Show(w>=730 && pane!=4);
+        Highlight(LibraryTab,pane==0,true);Highlight(OtherTab,true,true);
+        HighlightReadingTabs();
+        Navigation.Visibility=Show(left);
+        LibraryNav.Visibility=Show(pane==0);
+        Outline.Visibility=Show(pane==1);
+        LibraryPanel.Visibility=Show(middle && pane==0);
+        Reading.Visibility=Show(middle && pane!=0);
+        Inspector.Visibility=Show(detail);
+        Side.Visibility=Show(side);
+        BrowserPane.Visibility=Show(pane==2);
+        EditorPane.Visibility=Show(pane==3);
+        EditorPane.MaxWidth=middle?double.PositiveInfinity:790;
+        ToolsPane.Visibility=Show(tools);
+        TaskPane.Visibility=Show(pane==4);
+        SettingsPane.Visibility=Show(pane==5);
+        ImportPane.Visibility=Show(pane==6);
+        ToolTitle.Text=pane switch{4=>"任务中心",5=>"设置与备份",6=>"导入预览",_=>""};
+        ToolHint.Text=pane switch{4=>"查看接收进度、确认归属或重试失败任务",5=>"外观、浏览入口与本地资料库",6=>"选择 PDF、BibTeX 或 RIS 文件，核对后再写入资料库",_=>""};
+        LeftSplit.Visibility=Show(left && middle);
+        RightSplit.Visibility=Show(middle && right);
+        // A WebView2 uses a child HWND. Keep the splitter outside its client rectangle.
+        Reading.Margin=LibraryPanel.Margin=new Thickness(0,0,middle && right?RightSplit.Width:0,0);
+        ToolContent.Margin=w<730?new Thickness(8):new Thickness(36,22,36,22);
+        LeftWidth.MinWidth=left && middle?174:0;
+        LeftWidth.MaxWidth=left && middle?Math.Clamp(w-775,174,294):double.PositiveInfinity;
+        LeftWidth.Width=left?(middle?new(Math.Min(sidebar,LeftWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
+        MiddleWidth.MinWidth=middle && right?460:0;
+        MiddleWidth.Width=middle || tools?new(1,GridUnitType.Star):new(0);
+        RightWidth.MinWidth=middle && right?(side?430:292):0;
+        RightWidth.MaxWidth=middle && !side?Math.Max(292,Math.Min(720,w-(left?LeftWidth.Width.Value:0)-480)):double.PositiveInfinity;
+        RightWidth.Width=right?(middle?new(side?Math.Clamp(w*webFraction,430,w-480):Math.Min(detailWidth,RightWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
+        bool shortWindow=ActualHeight<690;
+        LookupToggle.Visibility=Show(shortWindow && !expanded);
+        LookupToggle.Content=showShortLookup?"收起查找":"查本地";
+        LocalLookup.Visibility=Show(!expanded && (!shortWindow || showShortLookup));
+        if(pane==6)BatchHint();
+        Expand.Content=expanded?"收起":"展开";
+        Results.MaxHeight=ActualHeight<740?52:86;
+    }
+}

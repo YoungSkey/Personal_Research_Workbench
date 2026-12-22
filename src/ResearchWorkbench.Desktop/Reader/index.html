@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' blob: data:; img-src 'self' blob: data:">
+<title>本地阅读器</title>
+<link rel="stylesheet" href="pdf_viewer.css">
+<link rel="stylesheet" href="reader.css">
+<script type="module" src="reader.mjs"></script></head>
+<body><div id="pages"></div>
+<aside id="selection" hidden><button data-action="selection">查本地</button><button data-action="mark">高亮</button><button data-action="bookmark">书签</button><button data-action="comment">评论</button><button data-action="note">写笔记</button><button data-action="copy">复制</button></aside>
+<dialog id="bookmark-editor" aria-labelledby="bookmark-title">
+  <strong id="bookmark-title"></strong>
+  <blockquote hidden></blockquote>
+  <textarea aria-label="书签内容" maxlength="4000" placeholder="写下书签内容…" rows="4"></textarea>
+  <footer><output role="status"></output><button class="cancel">取消</button><button class="save" title="Ctrl + Enter">保存</button></footer>
+</dialog>
+<div id="find" hidden><input placeholder="查找全文" aria-label="查找全文"><output></output><button>下一个</button><button aria-label="关闭">×</button></div></body></html>

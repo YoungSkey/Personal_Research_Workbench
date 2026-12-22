@@ -1,0 +1,69 @@
+# 个人科研工作台
+
+一款在 Windows 上管理和阅读论文的本地桌面应用。可以一边阅读 PDF，一边在侧栏打开论文网站，手动检索、收录题录、下载全文，再回到原来的阅读位置。
+
+**当前版本为 0.9.0。** 仓库提供应用源码，从[桌面项目](src/ResearchWorkbench.Desktop/ResearchWorkbench.Desktop.csproj)构建即可。首次构建需要联网下载依赖。
+
+## 从源码启动
+
+在 Windows 11 x64 上准备以下环境。
+
+| 组件 | 用途 |
+| --- | --- |
+| [.NET 10 SDK x64](https://dotnet.microsoft.com/download/dotnet/10.0) | 编译和运行 WPF 应用。建议安装 [global.json](global.json) 指定的 10.0.405，或 10.0.4xx 系列中更高的补丁版本 |
+| [Node.js](https://nodejs.org/) 和 npm | 安装本地 PDF.js 阅读器依赖。本项目使用 Node.js 24 验证 |
+| [Microsoft Edge WebView2 Evergreen Runtime x64](https://developer.microsoft.com/microsoft-edge/webview2/) | 在工作台中浏览网页、校验及阅读 PDF |
+
+克隆仓库或解压源码，在包含 `package.json` 和 `NuGet.Config` 的根目录打开 PowerShell，按顺序运行以下命令。
+
+```powershell
+$project = ".\src\ResearchWorkbench.Desktop\ResearchWorkbench.Desktop.csproj"
+npm.cmd ci --ignore-scripts --omit=optional --no-audit --no-fund
+dotnet restore $project --configfile .\NuGet.Config --locked-mode
+dotnet build $project -c Release --no-restore
+dotnet run --project $project -c Release --no-build
+```
+
+首次运行会提示创建空白个人库，请先核对保存位置。想先体验内置示例，可以在构建成功后跳过最后一行，改用下方的[样例模式](#样例模式)。
+
+以后可直接双击 `src\ResearchWorkbench.Desktop\bin\Release\net10.0-windows\win-x64\ResearchWorkbench.Desktop.exe`。请保留同目录的依赖文件和阅读器资源。修改源码后重新构建。
+
+## 日常使用
+
+1. **导入论文**　在左侧新建课题，将本地 PDF 拖入课题或文献列表。疑似重复的论文会先进入预览。也可导入 BibTeX、RIS 或手填题录。
+2. **整理分类**　把一篇或多篇论文从当前课题拖到另一课题。按住 Ctrl 拖动可保留原归属。从「全部文献」拖动只增加归属。拖到「回收站」后需确认，可恢复。
+3. **阅读和标注**　双击已有全文的论文。点击「连续」切换滚动模式，输入页码跳转。可同时打开多篇，使用书签、高亮、画笔、橡皮和笔记。点标签页上的 × 关闭当前论文。
+4. **浏览和下载**　点「浏览器」或按 Ctrl+L 输入网址，在原站自行检索和登录。点网站的 PDF 下载按钮，或在单篇 PDF 预览页点「下载当前 PDF…」。核对来源后可选择「下载并另存一份…」指定库外路径。检查首页，选择已有论文或新建题录，再点「确认归档」。
+5. **继续核对**　关闭归档窗口后，已校验的文件保留在「任务 → 待确认」。也可以先收录题名，日后通过「补充全文」添加本地 PDF。
+
+仅保存有权下载的文件。浏览器接收的单篇 PDF 上限为 128 MiB。站点仅允许在线阅读或只提供 CAJ 时，无法直接保存为 PDF。
+
+## 文献库与备份
+
+个人库默认位于 `%LOCALAPPDATA%\ResearchWorkbench\Personal\Library`。在「设置与备份 → 文献库目录」可以查看实际路径、更改位置或同步课题目录。请通过工作台调整分类，手动修改课题目录中的 PDF 副本不会更新库内原件。
+
+升级或迁移前请创建整库备份并校验。恢复时选择新目录，核对内容后再切换。另存到库外的文件需单独备份。
+
+## 样例模式
+
+样例库与个人库分开。仓库仅包含[样例生成脚本](scripts/Samples.py)，无需上传或准备真实论文。此步骤使用 Python 3.12 验证，个人库模式可跳过。
+
+先完成上面的依赖安装与还原，再在仓库根目录执行以下命令。生成样例后需重新构建，以便复制样例文件。
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install reportlab==4.4.9 pypdf==6.21.4 Pillow==13.0.0
+.\.venv\Scripts\python.exe .\scripts\Samples.py
+$project = ".\src\ResearchWorkbench.Desktop\ResearchWorkbench.Desktop.csproj"
+dotnet build $project -c Release --no-restore
+dotnet run --project $project -c Release --no-build -- --sample
+```
+
+再次进入样例库时，请继续使用 `--sample` 参数。源码构建的程序直接双击会打开个人库。
+
+## 常见问题
+
+- **提示找不到 SDK**　在项目根目录运行 `dotnet --list-sdks`，核对是否安装了与 `global.json` 匹配的 x64 SDK。
+- **构建提示缺少 PDF.js**　在根目录重新执行上面的 `npm.cmd ci` 命令，成功后再构建。
+- **网页或 PDF 无法打开**　先检查 WebView2 运行时是否可用。安装或修复后重启工作台。原站登录和访问权限仍由网站决定。
+- **提示资料库正在使用**　关闭正在使用同一个库的工作台窗口后再启动。

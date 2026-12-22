@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "webBrowsing": true,
+  "rules": [
+    {
+      "site": "Scholar", "purpose": "Page", "host": "scholar.google.com",
+      "path": "/", "type": "Document", "owner": "Side", "until": "2027-12-31T23:59:59Z"
+    },
+    {
+      "site": "Cnki", "purpose": "Page", "host": "www.cnki.net",
+      "path": "/", "type": "Document", "owner": "Side", "until": "2027-12-31T23:59:59Z"
+    },
+    {
+      "site": "OpenPdf", "purpose": "OpenFile", "host": "arxiv.org",
+      "path": "/pdf/", "type": "Pdf", "owner": "Client", "until": "2027-12-31T23:59:59Z"
+    }
+  ]
+}
