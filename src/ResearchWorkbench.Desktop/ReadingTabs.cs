@@ -95,6 +95,7 @@ public partial class MainWindow
     private async Task CloseReadingTabAsync(ReadingTab tab)
     {
         if(closingTab || !readingTabs.Contains(tab))return;
+        if(reader.HasEditor && vm.Current?.AttachmentId==tab.Paper.AttachmentId){ShowEditingMark();return;}
         closingTab=true;
         bool active=vm.Current?.AttachmentId==tab.Paper.AttachmentId;
         int index=readingTabs.IndexOf(tab);

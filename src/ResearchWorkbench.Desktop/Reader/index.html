@@ -11,7 +11,8 @@
 <dialog id="bookmark-editor" aria-labelledby="bookmark-title">
   <strong id="bookmark-title"></strong>
   <blockquote hidden></blockquote>
-  <textarea aria-label="书签内容" maxlength="4000" placeholder="写下书签内容…" rows="4"></textarea>
+  <textarea aria-label="批注内容" maxlength="4000" placeholder="填写批注…" rows="4"></textarea>
+  <label class="mark-color">颜色 <select aria-label="批注颜色"><option value="Gold">金黄</option><option value="Mint">薄荷绿</option><option value="Blue">天蓝</option><option value="Rose">玫瑰红</option></select></label>
   <footer><output role="status"></output><button class="cancel">取消</button><button class="save" title="Ctrl + Enter">保存</button></footer>
 </dialog>
 <div id="find" hidden><input placeholder="查找全文" aria-label="查找全文"><output></output><button>下一个</button><button aria-label="关闭">×</button></div></body></html>

@@ -34,7 +34,8 @@ public record PaperView(string Id, int Revision, Citation Fields, string? Attach
     public string Status => AttachmentId == null ? "已收藏 · 待补全文" : "已收藏 · 本地可读";
 }
 public record SaveCommand(string OperationId, Citation Fields, string? ProjectId, string? ReuseId = null,
-    int? ExpectedRevision = null, bool KeepSeparate = false);
+    int? ExpectedRevision = null, bool KeepSeparate = false,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? ProjectIds=null);
 public record Saved(string? PaperId, PaperView? Duplicate = null);
 public record Lookup(string ContextId, string? ProjectId, PaperView? Original, Position Position);
 public record Target(string PaperId, int Revision, string? ProjectId);
@@ -56,7 +57,7 @@ public interface IWorkspace : ILibrary, ILibraryProtection, IReading
     Task MovePapersAsync(Review[] papers,ProjectRef? source,ProjectRef target);
     Task<int> SyncFoldersAsync(CancellationToken token=default);
     Task<RestorePreview> CopyLibraryAsync(string parent,IProgress<CopyProgress>? progress=null,CancellationToken token=default);
-    Task EditAsync(Review paper,Citation fields);
+    Task EditAsync(Review paper,Citation fields,string[]? projectIds=null);
     Task<Comparison> CompareAsync(string first,string second);
     Task<string> MergeAsync(MergeDecision decision);
     Task<string[]> RelatedAsync(string id);
@@ -79,6 +80,8 @@ public interface IWorkspace : ILibrary, ILibraryProtection, IReading
     Task<PdfData> ReadAsync(string attachmentId);
     Task RememberAsync(string attachmentId, Position position);
     Task<Transfer[]> JobsAsync();
+    Task<Transfer[]> TaskCenterJobsAsync();
+    Task<int> ClearTaskHistoryAsync(string? jobId=null);
     Task<PdfData> ReadPendingAsync(string jobId,CancellationToken token=default);
     Task<Transfer> AcceptAsync(Intent intent, DeliverFile receive, InspectPdf check, CancellationToken token);
     Task<Transfer> ConfirmAsync(string operationId, string jobId, Target target, InspectPdf check, CancellationToken token);

@@ -11,7 +11,7 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
     [ObservableProperty] private string message="本地就绪。选中参考文献后，先查本地。";
     [ObservableProperty] private string resultLabel="本地文献";
     [ObservableProperty] private string returnLabel="返回论文";
-    [ObservableProperty] private string originLabel="收件箱";
+    [ObservableProperty] private string originLabel="未分类文献";
     [ObservableProperty] private string pageLabel="未打开";
     [ObservableProperty] private string documentTitle="文献库";
     [ObservableProperty] private PaperView[] papers=[];
@@ -29,6 +29,7 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
     [ObservableProperty] private string year="";
     [ObservableProperty] private string doi="";
     [ObservableProperty] private string note="";
+    [ObservableProperty] private string citationTags="";
     [ObservableProperty] private string sourceName="手填";
     [ObservableProperty] private string host="未连接";
     [ObservableProperty] private string targetLabel="先收录或选择本地条目";
@@ -40,7 +41,7 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
     private Site source;
     public Site EditSource=>source;
     public string? ProjectId => Origin!=null ? Origin.ProjectId : Scope?.Id;
-    public string ProjectName(string? id) => Projects.FirstOrDefault(p=>p.Id==id)?.Path ?? "收件箱";
+    public string ProjectName(string? id) => Projects.FirstOrDefault(p=>p.Id==id)?.Path ?? "未分类文献";
     public static string Label(Site site) => site switch
     {
         Site.Cnki=>"中国知网",Site.Scholar=>"Google Scholar",Site.Fixture=>"受控样例",Site.Web=>"网页",Site.OpenPdf=>"arXiv 公开 PDF",_=>"本地"
@@ -86,10 +87,19 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
         finally { if(seq==request) search=null; }
     }
 
-    public string? CitationProjectId {get;private set;}
-    public void Edit(Citation c,string? project)
+    public string[] CitationProjectIds {get;private set;}=[];
+    public string? CitationProjectId=>CitationProjectIds.FirstOrDefault();
+    public void SetCitationProjects(string[] projects)
     {
-        CitationProjectId=project;
+        CitationProjectIds=projects.Distinct(StringComparer.Ordinal).ToArray();
+        OnPropertyChanged(nameof(CitationProjectIds));
+    }
+    private static readonly System.Text.RegularExpressions.Regex TagPattern=new(@"(?<!\S)#([\p{L}\p{N}_-]{1,32})(?![\p{L}\p{N}_-])");
+    private string initialTags="";
+    public void Edit(Citation c,string? project,string[]? projects=null)
+    {
+        SetCitationProjects(projects??(project==null?[]:[project]));
+        initialTags=CitationTags=string.Join("；",TagPattern.Matches(c.Note).Select(m=>m.Groups[1].Value).Distinct());
         Title=c.Title.Trim('"','“','”');
         Authors=c.Authors;
         Venue=c.Venue;Volume=c.Volume;Issue=c.Issue;Pages=c.Pages;AbstractText=c.Abstract;
@@ -102,14 +112,27 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
     public async Task<Saved> SaveAsync(PaperView? reuse=null,bool separate=false,Review? edit=null)
     {
         if (Year!="" && !int.TryParse(Year,out _)) throw new WorkbenchException(Failure.InvalidInput);
-        Citation c=new(Title,Authors,Year==""?null:int.Parse(Year),Doi,Note,source,Venue,Volume,Issue,Pages,AbstractText);
+        string body=Note;
+        if(CitationTags!=initialTags)
+        {
+            var labels=CitationTags.Split([';','；',',','，',' ','\t','\r','\n'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
+                .Select(t=>t.TrimStart('#')).Distinct(StringComparer.Ordinal).ToArray();
+            if(labels.Any(t=>!System.Text.RegularExpressions.Regex.IsMatch(t,@"\A[\p{L}\p{N}_-]{1,32}\z")))
+                throw new WorkbenchException(Failure.InvalidInput);
+            var wanted=labels.ToHashSet(StringComparer.Ordinal);
+            body=TagPattern.Replace(body,m=>wanted.Contains(m.Groups[1].Value)?m.Value:"");
+            var current=TagPattern.Matches(body).Select(m=>m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            foreach(var label in labels.Where(t=>!current.Contains(t)))
+                body+=(body==""?"":"\n")+"#"+label;
+        }
+        Citation c=new(Title,Authors,Year==""?null:int.Parse(Year),Doi,body,source,Venue,Volume,Issue,Pages,AbstractText);
         if(edit!=null)
         {
-            await library.EditAsync(edit,c);
+            await library.EditAsync(edit,c,CitationProjectIds);
             await RefreshAsync(edit.Id);
             return new(edit.Id);
         }
-        var saved=await library.SaveAsync(new(Keys.New(),c,CitationProjectId,reuse?.Id,reuse?.Revision,separate));
+        var saved=await library.SaveAsync(new(Keys.New(),c,CitationProjectId,reuse?.Id,reuse?.Revision,separate,CitationProjectIds));
         if(saved.PaperId!=null) await RefreshAsync(saved.PaperId);
         return saved;
     }
@@ -131,7 +154,7 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
     }
     public async Task RefreshJobsAsync()
     {
-        Transfers=await library.JobsAsync();
+        Transfers=await library.TaskCenterJobsAsync();
         Jobs=Transfers.Select(j=> $"{State(j.State)}  ·  {ProjectName(j.ProjectId)} / {j.Title}\n{Label(j.Source)}  ·  "+
             (j.Error==null ? (j.Reused?"已复用本地文件":$"{j.Bytes:N0} 字节") : Explain(j.Error.Value))).ToArray();
         int running=Transfers.Count(j=>j.State is Stage.Queued or Stage.Receiving or Stage.Validating or Stage.Committing);

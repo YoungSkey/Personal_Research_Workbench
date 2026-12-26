@@ -21,6 +21,9 @@
      <TextBlock x:Name="ChoiceLabel" Style="{StaticResource Field}"/>
      <ComboBox x:Name="Choice" Style="{StaticResource Dropdown}" MaxDropDownHeight="300"/>
     </StackPanel>
+    <ItemsControl x:Name="ProjectChecklist" Visibility="Collapsed">
+     <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding Chosen,Mode=TwoWay}" ToolTip="{Binding Name}" Foreground="{DynamicResource Ink}" Margin="4,5"/></DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
     <StackPanel x:Name="ActionArea" Visibility="Collapsed">
      <TextBlock x:Name="ActionLabel" Style="{StaticResource Field}"/>
      <ComboBox x:Name="Operation" Style="{StaticResource Dropdown}"/>

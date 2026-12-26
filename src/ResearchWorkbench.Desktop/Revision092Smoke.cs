@@ -116,8 +116,8 @@ public partial class MainWindow
         await UntilAsync(()=>TaskPane.IsVisible);
         Verify(TaskCleanup.IsVisible && !TrashActions.IsVisible,"Retry file cleanup now lives in task center");
         TaskCleanup.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await UntilAsync(()=>TaskCleanup.IsEnabled && TaskHint.Text.Contains("待清理文件"));
-        Verify(TaskHint.Text.Contains("待清理文件"),"Task center cleanup runs and reports pending file count");
+        await UntilAsync(()=>TaskCleanup.IsEnabled && TaskCleanupReport.Text.Contains("待清理文件"));
+        Verify(TaskCleanupReport.Text.Contains("待清理文件"),"Task center cleanup runs and reports pending file count");
         await CaptureAsync("092-tasks");
         Navigate(0);SelectFilter("all");await ReloadCatalogAsync();
         Verify(ActiveLibraryActions.IsVisible && !TrashActions.IsVisible && FilterButton.IsVisible &&

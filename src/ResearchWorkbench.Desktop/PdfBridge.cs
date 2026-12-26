@@ -24,7 +24,84 @@ internal sealed class PdfBridge(WebView2 view, string profile)
     public bool Continuous {get;set;}
     public event Action? VisiblePageChanged;
     public event Action<string>? ToolChanged;
-    public event Action<PageGeometry,string,string,Annotation?,Action<bool>>? BookmarkRequested;
+    public Func<string,string?>? PaperForAttachment {get;set;}
+    public event Action<MarkInput,Annotation?,Action<bool,string?>>? EditorSaved;
+    private sealed record MarkDraft(string Request,MarkInput Input,Annotation? Existing)
+    {
+        public bool Saving {get;set;}
+    }
+    private MarkDraft? editor;
+    public bool HasEditor=>editor!=null;
+    public string? EditorPaperId=>editor?.Input.PaperId;
+    public bool ShowExistingEditor(Annotation mark)
+    {
+        if(editor!=null || active!=mark.AttachmentId || pdf!=null || PaperForAttachment?.Invoke(active)!=mark.PaperId ||
+            JsonSerializer.Deserialize<PageGeometry>(mark.Geometry) is not {Valid:true} geometry)return false;
+        var input=new MarkInput(Keys.New(),mark.PaperId,mark.AttachmentId,new(mark.PageNo,mark.Scale,Rotation:mark.Rotation),
+            geometry,mark.Kind,mark.Quote,mark.Comment,mark.Color);
+        editor=new(Keys.New(),input,mark);
+        Send(new {v=1,kind="editorOpen",session,id=active,request=editor.Request,page=mark.PageNo,quote=mark.Quote,
+            title=mark.IsBookmark?"编辑书签":"编辑批注",bookmark=mark.IsBookmark,comment=mark.Comment,color=mark.Color});
+        return true;
+    }
+    private void ReceiveEditor(JsonElement m,string kind)
+    {
+        string? request=m.GetProperty("request").GetString();
+        if(request is not {Length:>0 and <=64})return;
+        if(kind=="editorStart")
+        {
+            bool valid=false;
+            if(editor==null && active!="" && pdf==null && gate.CurrentCount!=0 &&
+                m.GetProperty("page").GetInt32()==Position.Page && PaperForAttachment?.Invoke(active) is string paper &&
+                m.GetProperty("action").GetString() is string action && action is "bookmark" or "area" or "comment" &&
+                m.GetProperty("quote").GetString() is {Length:<=2048} quote &&
+                (action!="comment" || quote.Length>0) &&
+                m.GetProperty("geometry").Deserialize<PageGeometry>() is {Valid:true,Ink:null} shape &&
+                shape.Bounds==bounds && shape.Bookmark==(action=="bookmark"))
+            {
+                var markId=m.GetProperty("mark").GetString();
+                Annotation? existing=null;
+                if(markId!="" && painted.TryGetValue(markId??"",out var item) && item.IsBookmark &&
+                    item.PaperId==paper && item.AttachmentId==active && item.PageNo==Position.Page &&
+                    item.Revision==m.GetProperty("revision").GetInt32())existing=item;
+                if(markId=="" || existing!=null)
+                {
+                    var input=existing==null?
+                        new MarkInput(Keys.New(),paper,active,Position,shape,action=="comment"?"Text":"Area",quote,Color:action=="bookmark"?"Rose":"Gold"):
+                        new MarkInput(Keys.New(),existing.PaperId,existing.AttachmentId,
+                            new(existing.PageNo,existing.Scale,Rotation:existing.Rotation),
+                            JsonSerializer.Deserialize<PageGeometry>(existing.Geometry)!,existing.Kind,existing.Quote,existing.Comment,existing.Color);
+                    editor=new(request,input,existing);valid=true;
+                }
+            }
+            Send(new {v=1,kind="editorReady",session,id=active,request,ok=valid});
+            return;
+        }
+        if(editor is not {} draft || draft.Request!=request || draft.Input.AttachmentId!=active)return;
+        if(kind=="editorCancel")
+        {
+            if(!draft.Saving)editor=null;
+            return;
+        }
+        if(kind!="editorSave" || draft.Saving)return;
+        var comment=m.GetProperty("comment").GetString();
+        var color=m.GetProperty("color").GetString();
+        if(comment is not {Length:<=4000} || color is not ("Gold" or "Mint" or "Blue" or "Rose") ||
+            (draft.Input.Geometry.Bookmark && string.IsNullOrWhiteSpace(comment)) || EditorSaved==null)
+        {
+            Send(new {v=1,kind="editorResult",session,id=active,request,ok=false,message="请检查批注内容及颜色。"});
+            return;
+        }
+        draft.Saving=true;
+        string source=session;
+        void Reply(bool ok,string? message)
+        {
+            if(session!=source || !ReferenceEquals(editor,draft) || active!=draft.Input.AttachmentId)return;
+            if(ok)editor=null;else draft.Saving=false;
+            Send(new {v=1,kind="editorResult",session,id=active,request,ok,message});
+        }
+        EditorSaved.Invoke(draft.Input with {Comment=comment.Trim(),Color=color},draft.Existing,Reply);
+    }
     public event Action<Annotation[]>? EraseRequested;
     private Dictionary<string,Annotation> painted=[];
     public void Tool(string value)=>Send(new {v=1,kind="tool",session,id=active,value});
@@ -75,6 +152,7 @@ internal sealed class PdfBridge(WebView2 view, string profile)
         try
         {
             await ready.Task.WaitAsync(token);
+            if(editor!=null)throw new WorkbenchException(Failure.TargetChanged);
             result=new(TaskCreationOptions.RunContinuationsAsynchronously);
             active="";
             painted.Clear();
@@ -115,6 +193,7 @@ internal sealed class PdfBridge(WebView2 view, string profile)
         try
         {
             if(active=="")return;
+            if(editor!=null)throw new WorkbenchException(Failure.TargetChanged);
             result=new(TaskCreationOptions.RunContinuationsAsynchronously);
             Send(new {v=1,kind="close",session,id=active});
             await result.Task.WaitAsync(TimeSpan.FromSeconds(15));
@@ -139,7 +218,7 @@ internal sealed class PdfBridge(WebView2 view, string profile)
             Send(new {v=1,kind="page",session,id=active,page=position.Page,scale=position.Scale,x=position.X,y=position.Y,rotation=position.Rotation,continuous=Continuous});
             await result.Task.WaitAsync(TimeSpan.FromSeconds(30));
         }
-        catch{Position=previous;active="";throw;}
+        catch{Position=previous;if(editor==null)active="";throw;}
         finally{gate.Release();}
     }
     private void Send(object value)=>view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(value));
@@ -167,7 +246,12 @@ internal sealed class PdfBridge(WebView2 view, string profile)
             if (kind=="error") Fail(m.GetProperty("locked").GetBoolean());
             if(kind=="toolState" && Text("value") is "" or "pen" or "area" or "eraser" or "bookmark")
                 ToolChanged?.Invoke(Text("value")!);
-            if(kind is "bookmark" or "erase" && active!="" && pdf==null && gate.CurrentCount!=0 &&
+            if(kind is "editorStart" or "editorSave" or "editorCancel")
+            {
+                if(active!="")ReceiveEditor(m,kind);
+                return;
+            }
+            if(kind=="erase" && active!="" && pdf==null && gate.CurrentCount!=0 &&
                 m.GetProperty("page").GetInt32()==Position.Page)
             {
                 Annotation? Match(JsonElement item)
@@ -176,7 +260,6 @@ internal sealed class PdfBridge(WebView2 view, string profile)
                     return key!=null && painted.TryGetValue(key,out var entry) && entry.AttachmentId==active &&
                         entry.PageNo==Position.Page && entry.Revision==item.GetProperty("revision").GetInt32()?entry:null;
                 }
-                if(kind=="erase")
                 {
                     var targets=m.GetProperty("targets");
                     if(targets.GetArrayLength() is <1 or >256)return;
@@ -187,23 +270,6 @@ internal sealed class PdfBridge(WebView2 view, string profile)
                         hits.Add(stroke);
                     }
                     EraseRequested?.Invoke(hits.ToArray());
-                }
-                else
-                {
-                    string source=session;
-                    int request=m.GetProperty("request").GetInt32();
-                    void Reply(bool ok)
-                    {
-                        if(session==source && active!="")Send(new {v=1,kind="bookmarkResult",session,id=active,request,ok});
-                    }
-                    var existing=Text("mark")==""?null:Match(m);
-                    if((Text("mark")=="" || existing is {IsBookmark:true}) &&
-                        Text("comment") is {Length:>0 and <=4000} content && !string.IsNullOrWhiteSpace(content) &&
-                        Text("quote") is {Length:<=2048} excerpt &&
-                        m.GetProperty("geometry").Deserialize<PageGeometry>() is {Valid:true,Bookmark:true} anchor &&
-                        anchor.Bounds==bounds)
-                        BookmarkRequested?.Invoke(anchor,excerpt,content,existing,Reply);
-                    else Reply(false);
                 }
                 return;
             }
@@ -244,7 +310,7 @@ internal sealed class PdfBridge(WebView2 view, string profile)
             if(kind=="tooLarge")TooLarge?.Invoke();
             if(kind=="findPage" && m.GetProperty("page").GetInt32() is int page && page>0 && page<=Pages)FindPage?.Invoke(page);
             if(kind=="annotate" && active!="" && m.GetProperty("page").GetInt32()==Position.Page &&
-                Text("action") is string action && action is "mark" or "comment" or "note" or "area" or "ink" &&
+                Text("action") is string action && action is "mark" or "note" or "ink" &&
                 Text("text") is {Length:<=2048} quote && (action is "area" or "ink" || quote.Length>0) &&
                 m.GetProperty("geometry").Deserialize<PageGeometry>() is {Valid:true,Bookmark:false} shape && shape.Bounds==bounds && (action=="ink")== (shape.Ink!=null))
                 Annotate?.Invoke(action,quote,shape);

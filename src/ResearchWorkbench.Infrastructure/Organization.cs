@@ -157,10 +157,26 @@ public sealed partial class Library
         Index(db,p.Id,c with {Title=p.Title,Authors=string.Join("; ",names)});
     }
 
-    public Task EditAsync(Review paper,Citation fields)=>RunAsync(db=>
+    private static void ValidateProjects(Catalog db,string[] projects)
+    {
+        if(projects.Any(id=>string.IsNullOrWhiteSpace(id) || db.Project.Find(id)==null))
+            throw new WorkbenchException(Failure.TargetChanged);
+    }
+
+    public Task EditAsync(Review paper,Citation fields,string[]? projectIds=null)=>RunAsync(db=>
     {
         var p=Check(db,paper);
+        if(projectIds!=null)ValidateProjects(db,projectIds);
         SetMetadata(db,p,fields,false);
+        if(projectIds!=null)
+        {
+            var desired=projectIds.ToHashSet(StringComparer.Ordinal);
+            var old=db.Database.SqlQuery<string>($"SELECT ProjectId AS Value FROM PaperProject WHERE PaperId={p.Id}").ToArray();
+            foreach(var id in old.Where(id=>!desired.Contains(id)))
+                db.Database.ExecuteSql($"DELETE FROM PaperProject WHERE PaperId={p.Id} AND ProjectId={id}");
+            foreach(var id in desired.Except(old))
+                db.Database.ExecuteSql($"INSERT INTO PaperProject VALUES({p.Id},{id},{Keys.Now})");
+        }
         db.Database.ExecuteSql($"UPDATE FieldOrigin SET Locked=1,ConfirmedAt={Keys.Now} WHERE PaperId={p.Id}");
         db.LibraryInfo.Single().DataRevision++;
         return true;

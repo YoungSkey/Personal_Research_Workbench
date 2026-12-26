@@ -67,6 +67,7 @@ public partial class MainWindow
     }
     private void ActivateTool(string tool)
     {
+        if(reader.HasEditor){vm.Message="请先保存或取消当前批注。仍可继续阅读。";return;}
         if(opening || pane is not (1 or 2) || vm.Current==null || reader.Active=="")
         {vm.Message="请先打开 PDF。";return;}
         if(!Reading.IsVisible){singleDetail=singleNav=false;Layout();}
@@ -78,23 +79,32 @@ public partial class MainWindow
     private void BookmarkClick(object sender,RoutedEventArgs args)=>ActivateTool("bookmark");
     private void AreaClick(object s,RoutedEventArgs e)=>ActivateTool("area");
 
-    private async Task SaveBookmarkAsync(PageGeometry shape,string quote,string content,Annotation? mark,Action<bool> reply)
+    private void ShowEditingMark()
     {
-        if(opening || pane is not (1 or 2) || vm.Current is not {} p || reader.Active!=p.AttachmentId)
-        {reply(false);return;}
-        var input=new MarkInput(Keys.New(),p.Id,reader.Active,reader.Position,shape,"Area",quote,content.Trim(),"Rose");
+        if(vm.Current!=null && reader.HasEditor)Navigate(1);
+        vm.Message="请先保存或取消正在编辑的批注，再切换或关闭此 PDF。";
+    }
+    private async Task SaveEditorAsync(MarkInput input,Annotation? mark,Action<bool,string?> reply)
+    {
         bool saved=false;
+        string? message=null;
         pendingAnnotations++;
         try
         {
             if(mark==null)await library.AddAnnotationAsync(input);
-            else await library.ChangeAnnotationAsync(mark,input.Comment,mark.Color);
+            else await library.ChangeAnnotationAsync(mark,input.Comment,input.Color);
             saved=true;
         }
-        finally {pendingAnnotations--;reply(saved);}
-        if(reader.Active!=input.AttachmentId)return;
-        await LoadMarksAsync(p.Id);
-        vm.Message=$"书签已保存到第 {input.Location.Page} 页 · 点击书签可再次编辑。";
+        catch(Exception ex)
+        {
+            var code=ex is WorkbenchException w?w.Code:Failure.WriteFailed;
+            audit.Record(EventName.Error,code);
+            message=vm.Message=WorkspaceModel.Explain(code);
+        }
+        finally{pendingAnnotations--;reply(saved,message);}
+        if(!saved)return;
+        await LoadMarksAsync(input.PaperId);
+        vm.Message=$"已保存至原 PDF 版本第 {input.Location.Page} 页。";
     }
 
     private async Task EraseStrokesAsync(Annotation[] hits)
@@ -109,7 +119,7 @@ public partial class MainWindow
             if(reader.Active!=plain[0].AttachmentId)return;
             await LoadMarksAsync(plain[0].PaperId);
         }
-        vm.Message=plain.Length==hits.Length?$"已擦除 {plain.Length} 笔 · 按 Esc 退出橡皮":
+        vm.Message=plain.Length==hits.Length?$"已擦除 {plain.Length} 笔，已返回普通阅读":
             $"已擦除 {plain.Length} 笔。带评论或笔记引用的笔迹已保留，请到批注列表确认删除。";
     }
     private LibraryDialog MarkDialog(string title,string quote,string comment,string color)
@@ -129,21 +139,12 @@ public partial class MainWindow
     {
         if(opening || pane is not (1 or 2) || vm.Current is not {} p || reader.Active!=p.AttachmentId)return;
         var input=new MarkInput(Keys.New(),p.Id,reader.Active,reader.Position,shape,action is "area" or "ink"?"Area":"Text",quote,Color:action=="ink"?"Blue":"Gold");
-        if(action is "comment" or "area")
-        {
-            // Leave WebView2's message callback before entering a nested dialog.
-            await Task.Yield();
-            if(reader.Active!=input.AttachmentId || reader.Position.Page!=input.Location.Page)return;
-            var dialog=MarkDialog(action=="area"?"区域批注":"高亮与评论",quote,"","Gold");
-            if(dialog.ShowDialog()!=true)return;
-            input=input with {Comment=dialog.Input.Text,Color=Colors[dialog.Choice.SelectedIndex]};
-        }
         pendingAnnotations++;
         try {await library.AddAnnotationAsync(input);}
         finally {pendingAnnotations--;}
         if(vm.Current?.AttachmentId!=input.AttachmentId)return;
         await LoadMarksAsync(p.Id);
-        if(action=="ink"){vm.Message="笔迹已保存 · 按 Esc 退出画笔";return;}
+        if(action=="ink"){vm.Message="笔迹已保存，已返回普通阅读";return;}
         if(action=="note")
         {
             if(vm.Origin?.Original?.Id==p.Id)vm.Reset();
@@ -190,6 +191,14 @@ public partial class MainWindow
         }
         else
         {
+            if(pane is 1 or 2 && vm.Current!=null)
+            {
+                if(reader.HasEditor){ShowEditingMark();return;}
+                if(reader.Active!=mark.AttachmentId)await JumpMarkAsync(mark);
+                if(!reader.ShowExistingEditor(mark)){vm.Message="无法打开此批注，请核对原 PDF 版本后重试。";return;}
+                if(!Reading.IsVisible)Navigate(1);
+                Reader.Focus();return;
+            }
             var dialog=MarkDialog(mark.IsBookmark?"编辑书签":"编辑批注",mark.IsBookmark && mark.Quote==""?"请输入书签内容":mark.Quote,mark.Comment,color);
             if(dialog.ShowDialog()!=true)return;
             comment=dialog.Input.Text;

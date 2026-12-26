@@ -39,6 +39,7 @@ public partial class MainWindow
         }
         async Task CommitBookmark()
         {
+            await WaitForReaderAsync("!document.querySelector('#bookmark-editor .save').disabled");
             await web.ExecuteScriptAsync("document.querySelector('#bookmark-editor .save').click()");
             await WaitForReaderAsync("!document.querySelector('#bookmark-editor').open");
         }
@@ -92,6 +93,9 @@ public partial class MainWindow
         await UntilAsync(()=>activeTool=="eraser");
         await Gesture([.22,.46],[.22,.46]);
         Verify((await library.AnnotationsAsync(paper.Id)).Count(m=>m.IsInk)==2,"Blank part of stroke bounds is not an eraser hit");
+        await UntilAsync(()=>activeTool=="");
+        EraserClick(this,new());
+        await UntilAsync(()=>activeTool=="eraser");
         await Gesture([.32,.3],[.32,.54]);
         await WaitForReaderAsync("document.querySelectorAll('.marks polyline').length===1");
         var marks=await library.AnnotationsAsync(paper.Id);

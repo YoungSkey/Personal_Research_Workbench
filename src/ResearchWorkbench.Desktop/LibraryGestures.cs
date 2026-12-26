@@ -125,6 +125,7 @@ public partial class MainWindow
     }
     private async Task TrashDroppedAsync(PaperDrag drag)
     {
+        if(drag.Papers.Any(p=>p.Id==reader.EditorPaperId)){ShowEditingMark();return;}
         movingPapers=true;
         try
         {
@@ -194,7 +195,7 @@ public partial class MainWindow
 
     private async Task ImportDroppedAsync(string[] files,ProjectRef? target)
     {
-        if(batchBusy || files.Length==0 || InTrash)return;
+        if(batchBusy || saving || files.Length==0 || InTrash)return;
         if(batch.Any(c=>c.Available || c.Status is "待校对" or "疑似重复"))
         {
             Navigate(6);
@@ -206,18 +207,8 @@ public partial class MainWindow
         else SelectFilter("inbox");
         batch.Clear();
         BatchClick(this,new());
-        await BatchWorkAsync(async token=>
-        {
-            await PreviewFilesAsync(files,token,direct);
-            if(direct)await CommitFilesAsync(token);
-        });
-        if(direct && batch.Count>0 && batch.All(c=>c.Status=="已导入"))
-        {
-            Navigate(0);
-            RenderLibrary(batch[0].PaperId);
-            vm.Message=$"已导入 {batch.Count} 篇 · {target?.Path??"收件箱"}";
-        }
-        else if(direct)vm.Message="已保存有效论文。请核对其余条目的状态。";
+        await BatchWorkAsync(token=>PreviewFilesAsync(files,token,direct));
+        vm.Message="请核对导入预览中的信息和所属课题，再确认导入。";
     }
 
     private async Task RefreshFoldersAsync(CancellationToken token=default)

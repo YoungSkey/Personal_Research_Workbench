@@ -32,6 +32,8 @@ public partial class MainWindow
             Details.DataContext=item;
             bool deleted=p.Deleted!=null;
             ManageBar.Visibility=Show(!deleted);
+            EditMetadata.Visibility=Visibility.Collapsed;
+            MergeMetadata.Visibility=Show(pane==0);
             MoreMetadata.Text=deleted?$"删除于 {DateTimeOffset.FromUnixTimeMilliseconds(p.Deleted!.Value).LocalDateTime:g}":
                 string.Join("  ",new[]{p.Fields.Volume==""?"":"卷 "+p.Fields.Volume,p.Fields.Issue==""?"":"期 "+p.Fields.Issue,p.Fields.Pages,p.Fields.Abstract}.Where(t=>t!=""));
             MoreMetadata.Visibility=Show(MoreMetadata.Text!="");
@@ -47,10 +49,10 @@ public partial class MainWindow
             ReadStateView.Text=StateLabels[Math.Max(0,Array.IndexOf(States,p.ReadingState))];
             FileInfoText.Text=p.AttachmentId==null?"尚未添加 PDF":$"PDF   ·   {p.Pages} 页   ·   {p.Bytes/1024d:N0} KB";
             AttachmentLabel.Text="附件  "+p.AttachmentCount;
-            ExtraFile.Visibility=Show(!deleted && p.AttachmentId!=null);
+            ExtraFile.Visibility=Show(pane==0 && !deleted && p.AttachmentId!=null);
             MainAction.Content=deleted?"恢复到原课题":!ready?"查看阅读器修复说明":p.AttachmentId==null?"补充全文":pane==1?"返回阅读":
                 p.Last!=null?$"继续阅读   ·   第 {p.Last.Page} 页":"打开 PDF";
-            MainAction.Visibility=Show(!deleted);
+            MainAction.Visibility=Show(!deleted && (pane!=1 || singleDetail));
             LastCollected.Visibility=Show(!deleted && collected?.Parent==p.Id);
             NoteTitle.Text=p.Title;
             NotePage.Text=pane==1?$"第 {reader.Position.Page} 页   /   共 {reader.Pages} 页":item.Project;

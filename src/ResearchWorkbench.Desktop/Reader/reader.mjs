@@ -77,7 +77,7 @@ function paint(host,focus){
                 node.onclick=()=>{
                     if(busy || tool)return;
                     activate(host);
-                    bookmarks.open(host,b,item.quote,item);
+                    bookmarks.open(host,{Version:1,Bookmark:true,Boxes:[b],Bounds:host.bounds},item.quote,"bookmark",item);
                 };
                 marks.append(node);
             }else if(item.ink)node=line(host,item.ink,color,marks);
@@ -140,7 +140,7 @@ function installDrawing(host){
             const anchor={Left:clamp(x,b.Left,b.Right-.5),Top:clamp(y,b.Bottom+.5,b.Top),
                 Right:Math.min(x+.5,b.Right),Bottom:Math.max(y-.5,b.Bottom)};
             setTool("");
-            bookmarks.open(host,anchor,"");
+            bookmarks.open(host,{Version:1,Bookmark:true,Boxes:[anchor],Bounds:host.bounds},"","bookmark");
             return;
         }
         drawing={host,pointer:e.pointerId,points:[],x:e.clientX,y:e.clientY};
@@ -168,7 +168,7 @@ function installDrawing(host){
             erase(e);
             const targets=[...drawing.hits.values()];
             if(targets.length)post("erase",{page:host.number,targets});
-            resetStroke();
+            setTool("");
             return;
         }
         extend(e);
@@ -182,14 +182,17 @@ function installDrawing(host){
         }else if(tool==="area" && Math.abs(x-e.clientX)>3 && Math.abs(y-e.clientY)>3){
             geometry.Boxes=[box(point(host,x,y),point(host,e.clientX,e.clientY))];
         }
-        if(geometry.Boxes.length)post("annotate",{action:tool==="pen"?"ink":"area",page:host.number,text:"",geometry});
-        if(tool==="area")setTool("");
-        else resetStroke();
+        const action=tool;
+        setTool("");
+        if(geometry.Boxes.length){
+            if(action==="area")bookmarks.open(host,geometry,"","area");
+            else if(action==="pen")post("annotate",{action:"ink",page:host.number,text:"",geometry});
+        }
     };
     area.onpointercancel=resetStroke;
 }
 addEventListener("keydown",e=>{
-    if(bookmarks.visible || e.isComposing || e.keyCode===229)return;
+    if(e.isComposing || e.keyCode===229)return;
     if(e.key==="Escape")setTool("");
     if(!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey)return;
     const key=e.key.toLowerCase();
@@ -236,9 +239,9 @@ function discard(host){
     host.remove();
     hosts.delete(host.number);
 }
-function reset(){
+function reset(closeEditor=false){
     cancelAnimationFrame(frame);
-    bookmarks.close();
+    if(closeEditor)bookmarks.close();
     setTool("");
     for(const h of hosts.values())discard(h);
     main=layout=null;
@@ -306,7 +309,7 @@ async function mount(n,m,page){
     return host;
 }
 function update(){
-    if(busy || !main || drawing || bookmarks.visible)return;
+    if(busy || !main || drawing)return;
     if(current.continuous){
         const n=at(scrollY+21),end=Math.min(n+7,at(scrollY+innerHeight)+1);
         for(const h of hosts.values()){
@@ -348,18 +351,22 @@ async function show(m){
 bridge.addEventListener("message", async ({data:m})=>{
     if (m.v!==1) return;
     try {
+        if(current && m.session===current.session && m.id===current.id){
+            if(m.kind==="editorReady"){bookmarks.ready(m);return;}
+            if(m.kind==="editorResult"){bookmarks.result(m);return;}
+            if(m.kind==="editorOpen"){bookmarks.showExisting(m);return;}
+        }
         if(current && m.session===current.session && m.id===current.id && !busy){
             if(m.kind==="marks"){
                 annotations=m.list;
                 for(const h of hosts.values())paint(h,m.focus);
                 return;
             }
-            if(m.kind==="bookmarkResult"){bookmarks.result(m);return;}
-            if(m.kind==="tool" && !bookmarks.visible){setTool(tool===m.value?"":m.value);return;}
+            if(m.kind==="tool"){if(bookmarks.visible)bookmarks.focus();else setTool(tool===m.value?"":m.value);return;}
         }
         if(m.kind==="close" && m.session===current?.session && m.id===current.id) {
             busy=true;
-            reset();
+            reset(true);
             annotations=[];
             pendingFind=null;
             current=null;
@@ -372,7 +379,7 @@ bridge.addEventListener("message", async ({data:m})=>{
         } else if (m.kind==="begin") {
             current=m;
             busy=true;
-            reset();annotations=[];pendingFind=null;
+            reset(true);annotations=[];pendingFind=null;
             if (task) await task.destroy();
             if(current!==m) return;
             data=new Uint8Array(m.length);
@@ -410,8 +417,14 @@ menu.addEventListener("click",e=>{
         if(!geometry){post("tooLarge");return;}
         const text=String(sel).trim().slice(0,2048);
         sel.removeAllRanges();
-        bookmarks.open(main,geometry.Boxes[0],text);
-    }else if(["mark","comment","note"].includes(action)){
+        bookmarks.open(main,{Version:1,Bookmark:true,Boxes:[geometry.Boxes[0]],Bounds:geometry.Bounds},text,"bookmark");
+    }else if(action==="comment"){
+        const geometry=selectedGeometry();
+        if(!geometry){post("tooLarge");return;}
+        const text=String(sel).trim().slice(0,2048);
+        sel.removeAllRanges();
+        bookmarks.open(main,geometry,text,"comment");
+    }else if(["mark","note"].includes(action)){
         annotate(action,String(sel).trim().slice(0,2048));
         sel.removeAllRanges();
     }else post(action,{text:String(sel).trim().slice(0,1024),...offsets()});
@@ -419,7 +432,7 @@ menu.addEventListener("click",e=>{
 });
 addEventListener("resize",()=>{if(!menu.hidden)placeMenu();});
 function selection(event){
-    if(tool || bookmarks.visible)return;
+    if(tool)return;
     if(menu.contains(event.target instanceof Node?event.target:null))return;
     const text=String(getSelection()).trim().slice(0,1024);
     if(text && !busy && !document.querySelector("#find")?.contains(document.activeElement)){

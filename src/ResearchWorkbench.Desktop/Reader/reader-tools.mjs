@@ -29,55 +29,90 @@ export function hitStroke(ink,from,to,radius){
 export function createBookmarkEditor(post){
     const panel=document.querySelector("#bookmark-editor");
     const body=panel.querySelector("textarea"),save=panel.querySelector(".save");
-    const cancel=panel.querySelector(".cancel"),error=panel.querySelector("output");
+    const cancel=panel.querySelector(".cancel"),error=panel.querySelector("output"),color=panel.querySelector("select");
     const excerpt=panel.querySelector("blockquote");
     let draft,request=0;
-    function close(){
+    function close(notify=false){
+        if(draft && notify)post("editorCancel",{request:draft.request});
         panel.close();
         draft=null;
         body.value=excerpt.textContent="";
     }
     function position(x,y){
-        panel.style.left=Math.max(8,Math.min(x+12,innerWidth-panel.offsetWidth-12))+"px";
-        panel.style.top=Math.max(8,Math.min(y+14,innerHeight-panel.offsetHeight-12))+"px";
+        panel.style.left=Math.max(8,Math.min(x+12,innerWidth-panel.offsetWidth-8))+"px";
+        panel.style.top=Math.max(8,Math.min(y+14,innerHeight-panel.offsetHeight-8))+"px";
     }
-    function open(host,anchor,quote,existing){
-        const v=host.viewport,b=host.getBoundingClientRect();
-        const [x,y]=v.convertToViewportPoint(anchor.Left,anchor.Top);
-        draft={page:host.number,geometry:{Version:1,Bookmark:true,Boxes:[anchor],Bounds:host.bounds},
-            mark:existing?.id||"",revision:existing?.revision||0,quote};
-        panel.querySelector("strong").textContent=(existing?"编辑书签":"添加书签")+"  ·  第 "+host.number+" 页";
-        excerpt.textContent=quote;
-        excerpt.hidden=!quote;
-        body.value=existing?.content||"";
-        save.disabled=!body.value.trim();
-        cancel.disabled=body.readOnly=false;
-        error.textContent="";
-        panel.showModal();
-        position(b.left+x,b.top+y);
+    function update(){
+        save.disabled=!draft?.ready || !!draft.saving || (draft.bookmark && !body.value.trim());
+    }
+    function focus(){
+        if(draft){error.textContent="请先保存或取消当前批注。";body.focus();}
+    }
+    function display(info,x,y){
+        if(draft){focus();return false;}
+        draft={...info,saving:false};
+        panel.querySelector("strong").textContent=info.title+" · 第 "+info.page+" 页";
+        excerpt.textContent=info.quote??"";
+        excerpt.hidden=!info.quote;
+        body.value=info.comment??"";
+        body.placeholder=info.bookmark?"写下书签内容…":"可填写评论，也可直接保存";
+        body.setAttribute("aria-label",info.bookmark?"书签内容":"批注评论");
+        color.value=info.color??(info.bookmark?"Rose":"Gold");
+        cancel.disabled=body.readOnly=color.disabled=false;
+        error.textContent=info.ready?"":"正在核对标注位置…";
+        panel.show();
+        position(x,y);
         body.focus();
+        update();
+        return true;
     }
-    cancel.onclick=close;
-    panel.oncancel=e=>{e.preventDefault();if(!body.readOnly)close();};
-    body.oninput=()=>{save.disabled=!body.value.trim();};
+    function open(host,geometry,quote,action,existing){
+        if(draft){focus();return;}
+        const v=host.viewport,b=host.getBoundingClientRect(),anchor=geometry.Boxes[0];
+        const [x,y]=v.convertToViewportPoint(anchor.Left,anchor.Top);
+        const bookmark=action==="bookmark";
+        const info={request:String(++request),page:host.number,quote,bookmark,
+            title:existing?"编辑书签":bookmark?"添加书签":action==="area"?"区域批注":"高亮与评论",
+            comment:existing?.content||"",color:existing?.color,ready:false};
+        if(display(info,b.left+x,b.top+y))
+            post("editorStart",{request:info.request,page:host.number,geometry,action,quote,
+                mark:existing?.id||"",revision:existing?.revision||0});
+    }
+    function showExisting(info){
+        // The host already validated the stored annotation. Its page can differ from the visible page.
+        if(!display({...info,ready:true},innerWidth-360,32))post("editorCancel",{request:info.request});
+    }
+    function ready(message){
+        if(!draft || message.request!==draft.request)return;
+        draft.ready=message.ok;
+        error.textContent=message.ok?"":"标注位置已变化，请取消后重试。";
+        update();
+    }
+    cancel.onclick=()=>{if(!draft?.saving)close(true);};
+    panel.oncancel=e=>{e.preventDefault();if(!draft?.saving)close(true);};
+    body.oninput=update;
     panel.onkeydown=e=>{
         e.stopPropagation();
+        if(!e.isComposing && e.key==="Escape"){e.preventDefault();if(!draft?.saving)close(true);}
         if(!e.isComposing && e.ctrlKey && e.key==="Enter"){e.preventDefault();save.click();}
     };
     save.onclick=()=>{
-        if(!draft || body.readOnly || !body.value.trim())return;
-        save.disabled=cancel.disabled=body.readOnly=true;
+        if(!draft?.ready || draft.saving || save.disabled)return;
+        draft.saving=true;
+        cancel.disabled=body.readOnly=color.disabled=true;
         error.textContent="正在保存…";
-        draft.request=++request;
-        post("bookmark",{...draft,comment:body.value});
+        update();
+        post("editorSave",{request:draft.request,comment:body.value,color:color.value});
     };
     function result(message){
         if(!draft || message.request!==draft.request)return;
         if(message.ok){close();return;}
-        save.disabled=cancel.disabled=body.readOnly=false;
-        error.textContent="未保存，请检查当前书签后重试。";
+        draft.saving=false;
+        cancel.disabled=body.readOnly=color.disabled=false;
+        error.textContent=message.message||"未保存，请核对标注后重试。";
+        update();
         body.focus();
     }
     addEventListener("resize",()=>{if(panel.open)position(panel.offsetLeft-12,panel.offsetTop-14);});
-    return {open,close,result,get visible(){return panel.open;}};
+    return {open,close,ready,result,showExisting,focus,get visible(){return panel.open;}};
 }

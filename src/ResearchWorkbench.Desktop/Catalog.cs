@@ -52,7 +52,7 @@ public partial class MainWindow
         public int Percent=>Started?(int)Math.Round(100d*Paper.Last!.Page/Paper.Pages):0;
         public string State=>StateLabels[Math.Max(0,Array.IndexOf(States,Paper.ReadingState))]+(Started?$"  {Percent}%":"");
     }
-    private PaperLine Row(PaperView p)=>new(p,p.Projects.Length==0?"收件箱":string.Join("、",p.Projects.Select(vm.ProjectName)));
+    private PaperLine Row(PaperView p)=>new(p,p.Projects.Length==0?"未分类文献":string.Join("、",p.Projects.Select(vm.ProjectName)));
     private PaperView? SelectedPaper=>(Local.SelectedItem as PaperLine)?.Paper;
     private PaperView? Inspected=>pane==0?SelectedPaper:vm.Current is {} p?
         catalog.FirstOrDefault(x=>x.Id==p.Id)??p:null;
@@ -97,7 +97,7 @@ public partial class MainWindow
             InboxCount.Text=catalog.Count(p=>p.Projects.Length==0).ToString();
             Highlight(AllNav,filter=="all");Highlight(InboxNav,filter=="inbox");
             Highlight(MissingNav,filter=="missing");Highlight(HistoryNav,filter=="recent");Highlight(TrashNav,filter=="trash");
-            LibraryTitle.Text=filter switch{"trash"=>"回收站","project"=>vm.Scope?.Name,"recent"=>"最近阅读","inbox"=>"收件箱",
+            LibraryTitle.Text=filter switch{"trash"=>"回收站","project"=>vm.Scope?.Name,"recent"=>"最近阅读","inbox"=>"未分类文献",
                 "missing"=>"待补全文","tag"=>"#"+tag,_=>"全部文献"};
             LibraryTitle.ToolTip=LibraryTitle.Text;
             string term=filter=="trash"?"":LibraryQuery.Trim();
@@ -253,6 +253,7 @@ public partial class MainWindow
     {
         if(Inspected is not {} p)return;
         bool deleting=p.Deleted==null;
+        if(deleting && reader.EditorPaperId==p.Id){ShowEditingMark();return;}
         if(deleting && MessageBox.Show(this,$"将「{p.Title}」移至回收站？可随时恢复，原始文件将保留。",
             "移至回收站",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
         await FlushNotesAsync();
@@ -307,7 +308,7 @@ public partial class MainWindow
     private void CleanupClick(object s,RoutedEventArgs e)=>Run(async ()=>{
         if(pane!=4 || !TaskCleanup.IsEnabled)return;
         TaskCleanup.IsEnabled=false;
-        try {vm.Message=$"待清理文件 {await library.CleanupAsync()} 份。";TaskHint.Text=vm.Message;}
+        try {vm.Message=$"待清理文件 {await library.CleanupAsync()} 份。";TaskCleanupReport.Text=vm.Message;}
         finally{TaskCleanup.IsEnabled=true;}
     });
     private void UpdateDirectActions()
@@ -318,10 +319,11 @@ public partial class MainWindow
         ActiveLibraryActions.Visibility=Show(!inTrash);
         TrashActions.Visibility=Show(inTrash);
         LibraryOrganize.Visibility=LibraryExport.Visibility=LibraryTrash.Visibility=Show(active);
+        LibraryOrganize.Content=Local.SelectedItems.Count>1?"批量分类":"编辑文献信息";
+        LibraryOrganize.IsEnabled=active && !inTrash;
         LibraryRestore.IsEnabled=LibraryPurge.IsEnabled=inTrash && deleted;
         PaperHeader.Text=inTrash?"题名与来源":"题名与来源    ·    拖入 PDF";
-        PaperHeader.ToolTip=inTrash?null:"拖入 PDF 直接收录，拖动论文到左侧课题可调整分类。按住 Ctrl 可保留原课题。";
-        ReadingActions.Visibility=Show(pane==1 && active);
+        PaperHeader.ToolTip=inTrash?null:"拖入 PDF 后先核对信息与课题，再确认导入。拖动已入库论文到左侧课题可调整分类。";
         CompactDetails.Visibility=Show(!Inspector.IsVisible || ActualWidth<960);
         CompactNotes.Visibility=Show(!inTrash && (!Inspector.IsVisible || ActualWidth<960));
         CompactNotes.IsEnabled=active;

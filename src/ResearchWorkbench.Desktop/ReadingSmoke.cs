@@ -50,11 +50,13 @@ public partial class MainWindow
     }
     private async Task ConfirmAreaAsync()
     {
-        await UntilAsync(()=>OwnedWindows.OfType<LibraryDialog>().Any(x=>x.Title=="区域批注"));
-        var dialog=OwnedWindows.OfType<LibraryDialog>().Single(x=>x.Title=="区域批注");
-        dialog.Input.Text="区域对照样例";
-        dialog.Choice.SelectedIndex=1;
-        dialog.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await WaitForReaderAsync("document.querySelector('#bookmark-editor').open && !document.querySelector('#bookmark-editor .save').disabled");
+        await Reader.CoreWebView2.ExecuteScriptAsync("""
+            (()=>{const e=document.querySelector('#bookmark-editor textarea');e.value='区域对照样例';e.dispatchEvent(new Event('input'));
+                const color=document.querySelector('#bookmark-editor select');color.value='Mint';color.dispatchEvent(new Event('change'));
+                document.querySelector('#bookmark-editor .save').click();})()
+            """);
+        await WaitForReaderAsync("!document.querySelector('#bookmark-editor').open");
     }
     private async Task CheckPaintAsync(int count)
     {

@@ -265,7 +265,8 @@ public partial class MainWindow
         double w=ActualWidth>0?ActualWidth:Width;
         bool compact=w<960,side=pane is 2 or 3,tools=pane>=4;
         bool left=pane<2 && (dragActive!=null || (compact?singleNav:w>=1280?!outlineHidden:singleNav));
-        bool middle=!tools && (side?vm.Current!=null && !expanded && !compact:!compact || !(singleNav || singleDetail));
+        bool standaloneEdit=pane==3 && editParent is 0 or 5 or 6;
+        bool middle=!tools && (side?vm.Current!=null && !expanded && !compact && !standaloneEdit:!compact || !(singleNav || singleDetail));
         bool detail=pane<2 && !resumeBrowser && (compact?singleDetail:!inspectorHidden);
         RightToggle.Visibility=Show(pane<=2);
         RightToggle.ToolTip=resumeBrowser?"恢复浏览器侧栏":detail || pane==2?"隐藏右侧栏":"显示右侧栏";
@@ -277,9 +278,9 @@ public partial class MainWindow
         StatusScope.Visibility=Show(w>=600);
         LibraryTab.Visibility=Show(w>=570 || pane==0 || pane==1);
         PdfTabsScroll.Visibility=Show(readingTabs.Count>0);
-        OtherTab.Content=pane switch {2=>"浏览器",3=>"收录与校对",4=>"任务中心",5=>"设置",6=>"导入文献",_=>""};
+        OtherTab.Content=pane switch {2=>"浏览器",3=>EditorTitle.Text,4=>"任务中心",5=>"设置",6=>"导入文献",_=>""};
         OtherTab.Visibility=Show((side || tools) && w>=680);
-        ReturnButton.Visibility=Show((vm.Origin?.Original!=null || side) && !tools);
+        ReturnButton.Visibility=Show((vm.Origin?.Original!=null || side) && !tools && !standaloneEdit);
         BrowseButton.Visibility=Show(!side && !tools && w>=600);
         JobsButton.Visibility=Show(w>=730 && pane!=4);
         CompactJobsButton.Visibility=Show(w<730 && pane!=4);

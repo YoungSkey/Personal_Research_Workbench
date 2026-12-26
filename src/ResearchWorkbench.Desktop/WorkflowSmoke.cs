@@ -30,6 +30,9 @@ public partial class MainWindow
         await File.WriteAllBytesAsync(file,raw);
         var drop=new DataObject(DataFormats.FileDrop,new[]{file});
         await ImportDroppedAsync((string[])drop.GetData(DataFormats.FileDrop,false)!,first);
+        Verify(pane==6 && (await library.SearchAsync("Drop Test Paper")).Length==0,"PDF drop previews without committing before confirmation");
+        await BatchWorkAsync(CommitFilesAsync);
+        Navigate(0);
         var paper=(await library.SearchAsync("Drop Test Paper")).Single();
         Verify(pane==0 && paper.AttachmentId!=null && paper.Projects.Contains(first.Id) &&
             (await File.ReadAllBytesAsync(file)).SequenceEqual(raw),"PDF file drop handler archives and keeps the source");

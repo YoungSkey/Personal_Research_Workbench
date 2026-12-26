@@ -173,5 +173,6 @@ public sealed partial class Library : IWorkspace
         readers.Dispose();
         slots.Dispose();
         commit.Dispose();
+        taskHistoryGate.Dispose();
     }
 }

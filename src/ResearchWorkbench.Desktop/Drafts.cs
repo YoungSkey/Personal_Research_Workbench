@@ -5,7 +5,7 @@ namespace ResearchWorkbench.Desktop;
 public partial class MainWindow
 {
     private sealed record NoteContent(string Original,string Text,string State);
-    private sealed record CitationContent(Citation Fields,string Year,string? Project);
+    private sealed record CitationContent(Citation Fields,string Year,string? Project,string[]? Projects=null,string? Tags=null);
     private readonly Dictionary<string,LocalDraft> noteDrafts=[];
     private readonly Dictionary<string,LocalDraft> pendingCitations=[];
     private readonly SemaphoreSlim draftWriter=new(1);
@@ -27,9 +27,9 @@ public partial class MainWindow
     private void TrackCitation(string? field)
     {
         if(citationDraft==null || saving || pane!=3 || field is not ("Title" or "Authors" or "Year" or "Venue" or "Volume"
-            or "Issue" or "Pages" or "Note" or "Doi" or "AbstractText"))return;
+            or "Issue" or "Pages" or "Note" or "Doi" or "AbstractText" or "CitationProjectIds" or "CitationTags"))return;
         var fields=new Citation(vm.Title,vm.Authors,null,vm.Doi,vm.Note,vm.EditSource,vm.Venue,vm.Volume,vm.Issue,vm.Pages,vm.AbstractText);
-        var row=citationDraft=citationDraft with {Body=JsonSerializer.Serialize(new CitationContent(fields,vm.Year,vm.CitationProjectId)),SavedAt=Timestamp()};
+        var row=citationDraft=citationDraft with {Body=JsonSerializer.Serialize(new CitationContent(fields,vm.Year,vm.CitationProjectId,vm.CitationProjectIds,vm.CitationTags)),SavedAt=Timestamp()};
         pendingCitations[row.Id]=row;
         DraftStatus.Text="编辑中…";
         Run(async ()=>{
@@ -90,10 +90,11 @@ public partial class MainWindow
         }
     }
     private void RecoverDraft(object s,RoutedEventArgs e)=>Run(async ()=>{
-        if(InTrash)return;
+        if(InTrash || saving)return;
         await PersistCitationsAsync();
         await RememberDraftsAsync();
         var available=await library.DraftsAsync();
+        if(pane==1)available=available.Where(x=>x.Kind=="Note" && x.PaperId==vm.Current?.Id).ToArray();
         if(available.Length==0){vm.Message="当前没有未提交草稿。";return;}
         string Label(LocalDraft row)
         {
@@ -161,9 +162,10 @@ public partial class MainWindow
             }
             vm.Reset();
             vm.Scope=vm.Projects.FirstOrDefault(p=>p.Id==draft.Project);
-            Edit(draft.Fields,conflict?null:paper?.Review);
+            Edit(draft.Fields,conflict?null:paper?.Review,projectIds:draft.Projects??(!conflict && paper!=null?paper.Projects:draft.Project is {} id?[id]:[]));
             citationDraft=null;
             vm.Year=draft.Year;
+            if(draft.Tags!=null)vm.CitationTags=draft.Tags;
             citationDraft=row;
             DraftStatus.Text="已恢复草稿，请核对后保存。";
         }

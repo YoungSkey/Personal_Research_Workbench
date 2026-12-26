@@ -104,6 +104,8 @@ public sealed partial class Library
     public Task<Saved> SaveAsync(SaveCommand command) => RunAsync(db =>
     {
         if (Previous(db, command.OperationId, command) is string existing) return new Saved(existing);
+        var projects=(command.ProjectIds??[]).Concat(command.ProjectId is {} primary?[primary]:Array.Empty<string>()).Distinct(StringComparer.Ordinal).ToArray();
+        ValidateProjects(db,projects);
         var c = command.Fields;
         string title = c.Title.Trim().Trim('"','“','”'), key = Terms.Key(title), doi = Terms.Doi(c.Doi);
         if (!Terms.CanSearch(title) || c.Year is < 1000 or > 9999 || c.Note.Length > 64002 ||
@@ -142,9 +144,9 @@ public sealed partial class Library
                 db.Database.ExecuteSql($"INSERT INTO FieldOrigin VALUES({paper.Id},{field},{source},1,{now})");
             db.Database.ExecuteSql($"INSERT INTO SearchDocument(PaperId,Title,Authors,Identifiers,Notes) VALUES({paper.Id},{title},{string.Join("; ",names)},{doi},{c.Note})");
         }
-        if(command.ProjectId!=null && db.Project.Find(command.ProjectId)==null) throw new WorkbenchException(Failure.TargetChanged);
-        if (command.ProjectId != null && db.Database.ExecuteSql($"INSERT OR IGNORE INTO PaperProject VALUES({paper.Id},{command.ProjectId},{Keys.Now})") > 0
-            && command.ReuseId != null) db.Entry(paper).Property(p=>p.UpdatedAt).IsModified=true;
+        foreach(var project in projects)
+            if(db.Database.ExecuteSql($"INSERT OR IGNORE INTO PaperProject VALUES({paper.Id},{project},{Keys.Now})")>0 && command.ReuseId!=null)
+                Touch(db,paper);
         db.LibraryInfo.Single().DataRevision++;
         Receipt(db,command.OperationId,"Collect",command,paper.Id);
         return new Saved(paper.Id);

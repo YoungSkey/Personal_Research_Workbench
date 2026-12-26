@@ -31,7 +31,7 @@ public partial class MainWindow
         if(Inspected is not {Deleted:null} selected)return;
         await FlushNotesAsync();
         var paper=await library.GetAsync(selected.Id)??throw new WorkbenchException(Failure.TargetChanged);
-        Edit(paper.Fields,paper.Review);
+        Edit(paper.Fields,paper.Review,projectIds:paper.Projects);
     });
 
     private void EditProjectRow(object sender,RoutedEventArgs e)
@@ -107,11 +107,18 @@ public partial class MainWindow
         vm.Projects=await library.ProjectsAsync();
         SelectFilter("all");
         await SyncChangesAsync();
-        vm.Message="已删除课题，无其他归属的文献可在收件箱查看。";
+        vm.Message="已删除课题，无其他归属的文献可在未分类文献查看。";
     }
 
     private PaperView[] Selection()=>pane==0?Local.SelectedItems.Cast<PaperLine>().Select(row=>row.Paper).ToArray():
         Inspected is {} p?[p]:[];
+
+    private void DocumentInfoClick(object sender,RoutedEventArgs e)
+    {
+        if(InTrash || saving || pane!=0)return;
+        if(Local.SelectedItems.Count>1)OrganizeClick(sender,e);
+        else EditSelected(sender,e);
+    }
 
     private void OrganizeClick(object sender,RoutedEventArgs e)=>Run(async ()=>
     {
@@ -119,7 +126,7 @@ public partial class MainWindow
         if(ids.Length==0)return;
         await FlushNotesAsync();
         var selected=ids.Select(id=>catalog.Single(p=>p.Id==id).Review).ToArray();
-        var dlg=new LibraryDialog(this,"整理课题和标签",$"已选 {ids.Length} 篇。移出课题只解除归属，原始文件保留。标签与笔记中的 #标签 同步。","应用");
+        var dlg=new LibraryDialog(this,"批量分类",$"已选 {ids.Length} 篇。移出课题只解除归属，原始文件保留。标签与笔记中的 #标签 同步。","应用");
         dlg.Actions("操作",["加入课题","移出课题","添加标签","移除标签"],vm.Projects.Length>0?0:2);
         dlg.Choose("课题",vm.Projects.Select(p=>p.Path).ToArray(),Math.Max(0,Array.FindIndex(vm.Projects,p=>p.Id==vm.Scope?.Id)));
         dlg.TextInputField("标签名称（1–32 个文字、数字、下划线或短横线）");

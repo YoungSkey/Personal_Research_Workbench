@@ -13,6 +13,8 @@ public partial class MainWindow
     {
         if(TaskHint==null)return;
         var job=ChosenJob;
+        ClearTask.IsEnabled=!clearingTasks && CanClearTask(job);
+        ClearTasks.IsEnabled=!clearingTasks && vm.Transfers.Any(CanClearTask);
         ReviewPending.IsEnabled=!loadingPreview && job?.State==Stage.Pending;
         SaveCopy.IsEnabled=job?.State is Stage.Complete or Stage.Pending;
         RetryLocal.IsEnabled=job?.State is Stage.Failed or Stage.Cancelled;

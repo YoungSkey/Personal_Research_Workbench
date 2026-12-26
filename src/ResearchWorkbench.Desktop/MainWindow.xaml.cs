@@ -49,7 +49,8 @@ public partial class MainWindow : Window
         reader.TooLarge+=()=>vm.Message="请缩短所选范围再标注。";
         reader.VisiblePageChanged+=()=>{if(!opening && vm.Current!=null)UpdateReaderTools();};
         reader.ToolChanged+=ToolState;
-        reader.BookmarkRequested+=(shape,quote,content,mark,reply)=>Run(()=>SaveBookmarkAsync(shape,quote,content,mark,reply));
+        reader.PaperForAttachment=attachment=>vm.Current?.AttachmentId==attachment?vm.Current.Id:null;
+        reader.EditorSaved+=(input,mark,reply)=>Run(()=>SaveEditorAsync(input,mark,reply));
         reader.EraseRequested+=hits=>Run(()=>EraseStrokesAsync(hits));
         reader.FindPage+=page=>Move(page-reader.Position.Page,0);
         reader.CloseRequested+=CloseActiveReadingTab;
@@ -195,9 +196,11 @@ public partial class MainWindow : Window
     {
         if(paper?.AttachmentId==null) {vm.Message="没有可读正文。可在浏览器面板选择条目并补充全文。";return;}
         RequireReader();
+        if(reader.HasEditor && reader.Active!=paper.AttachmentId){ShowEditingMark();return;}
         int request=++openRequest;
         await renderGate.WaitAsync();
         if(request!=openRequest || exiting){renderGate.Release();return;}
+        if(reader.HasEditor && reader.Active!=paper.AttachmentId){renderGate.Release();ShowEditingMark();return;}
         opening=true;
         int previous=pane;
         try
@@ -283,22 +286,26 @@ public partial class MainWindow : Window
         await ReloadCatalogAsync();
     });
     private Review? editing;
-    private void Edit(Citation fields,Review? update=null,Transfer? pending=null)
+    private void Edit(Citation fields,Review? update=null,Transfer? pending=null,string[]? projectIds=null)
     {
+        if(saving){vm.Message="请等待当前文献保存完成。";return;}
         vm.Capture(reader.Position);
         editing=update;
         pendingForEdit=pending;
-        EditScope.Visibility=Show(update==null);
         editParent=pane;
-        vm.Message="请核对题名和发起课题，确认后再保存。";
+        vm.Message="请核对论文信息及所属课题，确认后保存。";
         citationDraft=null;
-        vm.Edit(fields,pending==null?vm.ProjectId:FindProject(pending.ProjectId)?.Id);
-        EditScope.Text="收入    "+vm.ProjectName(vm.CitationProjectId);
+        vm.Edit(fields,pending==null?vm.ProjectId:FindProject(pending.ProjectId)?.Id,projectIds);
+        ShowCitationProjects();
+        EditorTitle.Text=update!=null?"编辑文献信息":revising!=null?"核对导入文献":"收录与校对";
+        EditorFileSummary.Visibility=Show(revising!=null);
+        EditorFileSummary.Text=revising is {} candidate?$"来源：{candidate.Filename}    原题名：{candidate.Title}":"";
         BeginCitationDraft();
         IncludeSample.Visibility=Show(demo!=null && fields.Source==Site.Fixture && fields.Title==B);
         IncludeSample.IsChecked=false;
         IncludeChanged(this,new());
-        if(update!=null){IncludeSample.Visibility=Visibility.Collapsed;SaveButton.Content="更新题录";vm.Message="更新选中的题录，保留课题、附件和阅读进度。";}
+        if(update!=null){IncludeSample.Visibility=Visibility.Collapsed;SaveButton.Content="保存修改";vm.Message="修改基本信息与课题标签，保留附件、笔记及阅读进度。";}
+        else if(revising!=null){IncludeSample.Visibility=Visibility.Collapsed;SaveButton.Content="确认导入本项";}
         EditScroll.ScrollToTop();
         duplicate=null;
         Duplicate.Visibility=Visibility.Collapsed;
@@ -306,7 +313,7 @@ public partial class MainWindow : Window
     }
     private void CollectClick(object s,RoutedEventArgs e)
     {
-        if(InTrash)return;
+        if(InTrash || saving)return;
         if(pane==2 && Provider==Site.Fixture && Browser!=null && (vm.Query==B || vm.Query==""))
             Edit(library.ParseCitation(File.ReadAllText(Sample("citation.bib")),Site.Fixture));
         else if(pane==2 && Browser is not null)
@@ -314,16 +321,10 @@ public partial class MainWindow : Window
             Edit(new("",Source:Site.Local));
             vm.Message="请填写或粘贴题名。也可以返回网页，选中题名后右键收录。";
         }
-        else Edit(new(pane==2?vm.Query:LibraryQuery.Trim(),Source:Site.Local));
+        else Edit(new(pane==2?vm.Query:LibraryQuery.Trim(),Source:Site.Local),projectIds:pane==6?batchProjectIds:null);
         TitleEdit.Focus();
     }
-    private void CitationClick(object s,RoutedEventArgs e)=>Run(async ()=>{
-        if(InTrash)return;
-        var dialog=new OpenFileDialog { Filter="引文文件|*.bib;*.bibtex;*.ris" };
-        if(dialog.ShowDialog(this)!=true)return;
-        BatchClick(s,e);
-        await BatchWorkAsync(ct=>PreviewFilesAsync([dialog.FileName],ct));
-    });
+    private void CitationClick(object s,RoutedEventArgs e)=>BatchClick(s,e);
     private (string Id,string? Parent)? collected;
     private void IncludeChanged(object s,RoutedEventArgs e)=>SaveButton.Content=IncludeSample.Visibility!=Visibility.Visible?
         "保存题录":IncludeSample.IsChecked==true?"收入课题":"仅存题录";
@@ -335,12 +336,15 @@ public partial class MainWindow : Window
         await vm.RefreshAsync(item.Id);
         await LocateSearchResultAsync(item);
     });
-    private string Draft=>System.Text.Json.JsonSerializer.Serialize(new {vm.Title,vm.Authors,vm.Year,vm.Venue,vm.Doi,vm.Note,vm.CitationProjectId,vm.Volume,vm.Issue,vm.Pages,vm.AbstractText});
+    private string Draft=>System.Text.Json.JsonSerializer.Serialize(new {vm.Title,vm.Authors,vm.Year,vm.Venue,vm.Doi,vm.Note,vm.CitationProjectIds,vm.CitationTags,vm.Volume,vm.Issue,vm.Pages,vm.AbstractText});
     private async Task SaveAsync(bool reuse=false,bool separate=false)
     {
         if(saving)return;
         saving=true;
         SaveButton.IsEnabled=false;
+        EditorPane.IsEnabled=false;
+        var capturedItem=revising;
+        var capturedProject=vm.CitationProjectId;
         bool withPdf=IncludeSample.Visibility==Visibility.Visible && IncludeSample.IsChecked==true && vm.Title==B;
         try
         {
@@ -353,7 +357,12 @@ public partial class MainWindow : Window
                 editing=null;
                 await SyncChangesAsync(id);
                 Navigate(editParent);
-                vm.Message="已更新题录。";
+                if(editParent==0 && SelectedPaper?.Id!=id)
+                {
+                    SelectFilter("all");
+                    await ReloadCatalogAsync(id);
+                }
+                vm.Message="已更新文献信息及所属课题。";
                 return;
             }
             duplicate=result.Duplicate;
@@ -381,9 +390,9 @@ public partial class MainWindow : Window
                     vm.Message="题录已保存。请核对首页后再确认文件归属。";
                     await ReviewPendingAsync(job,result.PaperId);
                 }
-                else if(editParent==6 && revising!=null)
+                else if(editParent==6 && capturedItem!=null)
                 {
-                    await FinishRevisedAsync(result.PaperId!);
+                    await FinishRevisedAsync(capturedItem,result.PaperId!,capturedProject);
                     Navigate(6);
                 }
                 else if(editParent==0 || editParent==6)
@@ -404,7 +413,7 @@ public partial class MainWindow : Window
                 }
             }
         }
-        finally {saving=false;SaveButton.IsEnabled=true;}
+        finally {saving=false;EditorPane.IsEnabled=true;SaveButton.IsEnabled=true;}
     }
     private void SaveClick(object s,RoutedEventArgs e)=>Run(()=>SaveAsync());
     private void ReuseClick(object s,RoutedEventArgs e)=>Run(()=>SaveAsync(true));
@@ -415,8 +424,9 @@ public partial class MainWindow : Window
         if(exit)return;
         e.Cancel=true;
         if(exiting)return;
+        if(reader.HasEditor){ShowEditingMark();return;}
         if(protection!=null){vm.Message="请等待资料保护操作完成，或先取消。";return;}
-        if(batchBusy || saving || opening || closingTab || loadingPreview || movingPapers || pendingAnnotations>0 || searchActionBusy || localSearchOpening){vm.Message="当前操作完成后即可退出。";return;}
+        if(batchBusy || saving || opening || closingTab || loadingPreview || movingPapers || pendingAnnotations>0 || searchActionBusy || localSearchOpening || clearingTasks){vm.Message="当前操作完成后即可退出。";return;}
         if(running.Count>0 && MessageBox.Show(this,"取消未完成的接收并退出？已进入提交的任务将等待完成。","任务进行中",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         exiting=true;
         try
