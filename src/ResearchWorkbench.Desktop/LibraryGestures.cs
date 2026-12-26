@@ -150,7 +150,7 @@ public partial class MainWindow
     {
         e.Handled=true;
         e.Effects=DragDropEffects.None;
-        if(batchBusy || movingPapers || pane!=0 || protection!=null)return;
+        if(batchBusy || movingPapers || pane!=0 || protection!=null || InTrash)return;
         if(sender==Projects && e.RoutedEvent==DragDrop.PreviewDragOverEvent)
         {
             var y=e.GetPosition(LibraryNavScroll).Y;
@@ -194,7 +194,7 @@ public partial class MainWindow
 
     private async Task ImportDroppedAsync(string[] files,ProjectRef? target)
     {
-        if(batchBusy || files.Length==0)return;
+        if(batchBusy || files.Length==0 || InTrash)return;
         if(batch.Any(c=>c.Available || c.Status is "待校对" or "疑似重复"))
         {
             Navigate(6);

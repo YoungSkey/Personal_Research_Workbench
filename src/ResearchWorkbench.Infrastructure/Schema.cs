@@ -30,6 +30,8 @@ internal sealed class Project : Row
 {
     public string? ParentId { get; set; }
     public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Color { get; set; } = "#527CA8";
 }
 internal sealed class TransferJob : Row
 {

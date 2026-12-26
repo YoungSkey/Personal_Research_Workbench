@@ -34,20 +34,21 @@ public partial class MainWindow
         Edit(paper.Fields,paper.Review);
     });
 
-    private void ProjectOptions(object sender,RoutedEventArgs e)
+    private void EditProjectRow(object sender,RoutedEventArgs e)
     {
-        if(filter!="project" || vm.Scope is not {} project)
-        {vm.Message="请先在左栏选中一个课题。";return;}
-        Menu(sender,[
-            ("新建子课题",()=>Run(()=>ProjectDialogAsync(project,true))),
-            ("改名或移动",()=>Run(()=>ProjectDialogAsync(project,false))),
-            ("删除课题",()=>Run(()=>DeleteProjectAsync(project)))]);
+        if(sender is FrameworkElement {DataContext:ProjectLine line})Run(()=>ProjectDialogAsync(line.Project));
+        e.Handled=true;
+    }
+    private void DeleteProjectRow(object sender,RoutedEventArgs e)
+    {
+        if(sender is FrameworkElement {DataContext:ProjectLine line})Run(()=>DeleteProjectAsync(line.Project));
+        e.Handled=true;
     }
 
-    private async Task ProjectDialogAsync(ProjectRef project,bool create)
+    private async Task ProjectDialogAsync(ProjectRef? project)
     {
         var excluded=new HashSet<string>();
-        if(!create)
+        if(project!=null)
         {
             excluded.Add(project.Id);
             var descendants=vm.Projects.ToLookup(x=>x.ParentId);
@@ -58,30 +59,49 @@ public partial class MainWindow
                     if(excluded.Add(child.Id))queue.Enqueue(child.Id);
         }
         var parents=vm.Projects.Where(p=>!excluded.Contains(p.Id)).ToArray();
-        var dialog=new LibraryDialog(this,create?"新建子课题":"修改课题","同一层级的课题名不能重复。移动时，子课题随父课题一起移动。");
-        dialog.Choose("上级课题",["顶层课题",..parents.Select(p=>p.Path)],
-            Array.FindIndex(parents,p=>p.Id==(create?project.Id:project.ParentId))+1);
-        dialog.TextInputField("课题名称",create?"":project.Name);
+        bool create=project==null;
+        var dialog=new LibraryDialog(this,create?"新建课题":"修改课题","同一层级的课题名不能重复。移动时，子课题随父课题一起移动。",create?"创建课题":"保存修改");
+        dialog.Choose("上级课题",["独立课题（顶层）",..parents.Select(p=>p.Path)],
+            Array.FindIndex(parents,p=>p.Id==project?.ParentId)+1);
+        dialog.TextInputField("课题名称",project?.Name??"");
+        dialog.ProjectAppearance(project?.Description??"",project?.Color??"#527CA8");
+        string? Parent()=>dialog.Choice.SelectedIndex>0?parents[dialog.Choice.SelectedIndex-1].Id:null;
+        void Validate()
+        {
+            var name=dialog.Input.Text.Trim();
+            bool validName=name.Length>0 && !vm.Projects.Any(p=>p.ParentId==Parent() && p.Name==name && p.Id!=project?.Id);
+            bool color=System.Text.RegularExpressions.Regex.IsMatch(dialog.ProjectColor.Text,@"\A#[0-9a-fA-F]{6}\z");
+            dialog.Confirm.IsEnabled=validName && color && dialog.Choice.SelectedIndex>=0;
+            dialog.Summary.Text=!validName?"请输入本层未使用的课题名称。":!color?"请输入有效的 #RRGGBB 颜色代码。":"";
+            dialog.Summary.Visibility=Show(dialog.Summary.Text!="");
+        }
+        dialog.Input.TextChanged+=(_,_)=>Validate();
+        dialog.ProjectColor.TextChanged+=(_,_)=>Validate();
+        dialog.Choice.SelectionChanged+=(_,_)=>Validate();
+        Validate();
         if(dialog.ShowDialog()!=true)return;
-        string? parent=dialog.Choice.SelectedIndex>0?parents[dialog.Choice.SelectedIndex-1].Id:null;
+        string? parent=Parent();
         var name=dialog.Input.Text.Trim();
-        if(name.Length==0 || vm.Projects.Any(p=>p.ParentId==parent && p.Name==name && (create || p.Id!=project.Id)))
-        {vm.Message="请填写本层未使用的课题名称。";return;}
-        string id=project.Id;
-        if(create)id=(await library.CreateProjectAsync(name,parent)).Id;
-        else await library.ChangeProjectAsync(project,name,parent);
+        string id;
+        if(project==null)id=(await library.CreateProjectAsync(name,parent,dialog.ProjectDescription.Text,dialog.ProjectColor.Text)).Id;
+        else
+        {
+            id=project.Id;
+            await library.ChangeProjectAsync(project,name,parent,description:dialog.ProjectDescription.Text,color:dialog.ProjectColor.Text);
+        }
         vm.Projects=await library.ProjectsAsync();
         await ReloadCatalogAsync();
         SelectFilter("project",vm.Projects.Single(x=>x.Id==id));
-        vm.Message="已更新课题。";
+        vm.Message=create?"课题已创建。":"已更新课题。";
     }
 
     private async Task DeleteProjectAsync(ProjectRef project)
     {
         int count=catalog.Count(p=>p.Projects.Contains(project.Id));
         int children=vm.Projects.Count(p=>p.ParentId==project.Id);
-        if(MessageBox.Show(this,$"删除「{project.Path}」？\n{children} 个直接子课题将上移一级。{count} 篇在库文献将解除这项归属。论文和附件均保留。",
-            "删除课题",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        var confirm=new LibraryDialog(this,"删除课题",$"删除「{project.Path}」？","删除课题");
+        confirm.Summary.Text=$"{children} 个直接子课题将上移一级。{count} 篇在库文献将解除这项归属。论文和附件均保留。";
+        if(confirm.ShowDialog()!=true)return;
         await FlushNotesAsync();
         await library.ChangeProjectAsync(project,project.Name,project.ParentId,true);
         vm.Projects=await library.ProjectsAsync();
@@ -188,7 +208,7 @@ public partial class MainWindow
         string id=await library.MergeAsync(decision);
         if(!decision.LinkOnly && collected?.Id==other)collected=(id,collected.Value.Parent);
         vm.Reset();
-        LibraryQuery.Clear();
+        LibraryQuery="";
         await SyncChangesAsync(id);
         vm.Message=decision.LinkOnly?"版本已关联，两条题录均保留。":"合并完成，版本和笔记已保留。";
     });

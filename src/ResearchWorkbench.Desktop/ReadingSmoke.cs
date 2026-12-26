@@ -74,12 +74,12 @@ public partial class MainWindow
         Navigate(0);
         SelectFilter("all");
         await ReloadCatalogAsync();
-        LibraryQuery.Text="区域对照样例";
+        LibraryQuery="区域对照样例";
         await UntilAsync(()=>Local.Items.Count==1 && queryCancel==null);
         Verify(SelectedPaper?.HitField=="摘录 / 评论","Library indicates the matched annotation field");
         string id=SelectedPaper!.Id;
         await CaptureAsync("search");
-        LibraryQuery.Clear();
+        LibraryQuery="";
         await UntilAsync(()=>queryCancel==null);
         var before=await library.SearchAsync("区域对照样例");
         int count=await library.RebuildSearchAsync();
@@ -207,7 +207,7 @@ public partial class MainWindow
         async Task<double> Query(string text)
         {
             var watch=Stopwatch.StartNew();
-            LibraryQuery.Text=text;
+            LibraryQuery=text;
             while(queryCancel!=null && watch.ElapsedMilliseconds<5000)await Task.Delay(5);
             await Dispatcher.InvokeAsync(UpdateLayout,DispatcherPriority.ApplicationIdle);
             return watch.Elapsed.TotalMilliseconds;

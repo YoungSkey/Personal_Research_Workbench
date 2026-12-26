@@ -153,6 +153,8 @@ public partial class MainWindow
     public async Task SmokeAsync(string[] args)
     {
         File.AppendAllText(Evidence+"checks.txt",$"Run {DateTimeOffset.Now:O} WebView2 {runtime}\n");
+        if(args.Contains("--check-092")){await Check092Async();Close();return;}
+        if(args.Contains("--check-091")){await Check091Async();Close();return;}
         if(args.Contains("--check-library-ui")){await CheckNewWorkflowAsync();Close();return;}
         if(args.Contains("--check-browser-pdf")){await CheckBrowserFilesAsync();Close();return;}
         if(args.Contains("--measure")){await MeasureSearchAsync();Close();return;}
@@ -282,9 +284,22 @@ public partial class MainWindow
             """);
         await WaitForReaderAsync("!document.getElementById('selection').hidden");
         Verify(pane==1 && !Side.IsVisible && vm.Query!=B,"Selecting text keeps the reading pane and does not start lookup");
-        await Reader.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-action=selection]').click()");
-        await UntilAsync(()=>vm.Query==B);
-        Verify(vm.Origin!=null && browsers.Count==0,"PDF selection routed locally");
+        var checkSearch=Dispatcher.InvokeAsync(async ()=>{
+            await UntilAsync(()=>localSearch!=null);
+            var dialog=localSearch!;
+            try {
+                await UntilAsync(()=>dialog.SearchStatus.Text!="正在查找本地文献…");
+                var expected=await library.SearchAsync(B);
+                Verify(dialog.Term==B && dialog.SearchResults.Items.Count==expected.Length,
+                    $"Top local search uses the PDF selection without opening a browser (term: {dialog.Term}, results: {dialog.SearchResults.Items.Count}, expected: {expected.Length})");
+                await CaptureDialogAsync(dialog,"local-search");
+            } finally { dialog.Close(); }
+        }).Task.Unwrap();
+        await ShowLocalSearchAsync();
+        await checkSearch;
+        Verify(pane==1 && browsers.Count==0 && lastLookupTerm==B,"Closing lookup preserves original reading");
+        vm.Query=B;vm.Capture(reader.Position);await vm.FindAsync();
+        SidePane();
         var position=vm.Origin!.Position;
         ToggleRight(this,new());
         Verify(Reading.IsVisible && !Inspector.IsVisible && !Side.IsVisible,"Hiding lookup returns all available space to PDF");
@@ -326,7 +341,7 @@ public partial class MainWindow
         await vm.FindAsync();
         Verify(Browser?.View.CoreWebView2.Source=="https://sample.invalid/","Local lookup leaves the open site unchanged");
         ExpandClick(this,new());
-        Verify(!LocalLookup.IsVisible && WebPanel.IsVisible,"Expanded browsing hides local results");
+        Verify(WebPanel.IsVisible && localSearch==null,"Expanded browsing has no local search area");
         await CaptureAsync("manual-expanded");
         ExpandClick(this,new());
         await OpenHomeAsync();

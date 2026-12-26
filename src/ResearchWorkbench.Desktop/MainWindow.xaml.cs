@@ -54,19 +54,10 @@ public partial class MainWindow : Window
         reader.FindPage+=page=>Move(page-reader.Position.Page,0);
         reader.CloseRequested+=CloseActiveReadingTab;
         vm.PropertyChanged+=(_,e)=>TrackCitation(e.PropertyName);
-        reader.Selected+=(text,shape)=>Run(async ()=>{
+        reader.Selected+=(text,shape)=>{
             if((pane!=1 && pane!=2) || opening || vm.Current==null)return;
-            if(vm.Origin?.Original?.Id!=vm.Current?.Id) vm.Reset();
-            vm.Capture(reader.Position);
-            excerpt=(vm.Current!.Id,reader.Position,text,vm.Current!.AttachmentId!);
-            selectedMark=shape==null?null:new(Keys.New(),vm.Current.Id,reader.Active,reader.Position,shape,"Text",text);
             vm.Query=text;
-            SidePane();
-            showShortLookup=true;
-            Layout();
-            await vm.FindAsync();
-            vm.Message="仅在本地查找，检索词不会自动发给网站。";
-        });
+        };
         reader.SelectionAction+=(action,text)=>Run(()=>{
             if(vm.Current==null || !Reader.IsVisible)return Task.CompletedTask;
             if(action=="copy"){Clipboard.SetText(text);vm.Message="已复制选中文本。";}
@@ -280,7 +271,7 @@ public partial class MainWindow : Window
         expanded=false;
         SidePane();
         if(Browser!=null) Browser.View.Focus();
-        else SearchBox.Focus();
+        else AddressBox.Focus();
     }
     private void ShowLibrary(object s,RoutedEventArgs e)=>Run(async ()=>{
         vm.Reset();
@@ -291,12 +282,6 @@ public partial class MainWindow : Window
         await RememberAsync();
         await ReloadCatalogAsync();
     });
-    private void FindClick(object s,RoutedEventArgs e)=>Run(async ()=>{vm.Capture(reader.Position);await vm.FindAsync();});
-    private void SearchKey(object s,KeyEventArgs e)
-    {
-        if(e.Key==Key.Enter && !e.IsRepeat) {e.Handled=true;FindClick(s,e);}
-    }
-
     private Review? editing;
     private void Edit(Citation fields,Review? update=null,Transfer? pending=null)
     {
@@ -321,6 +306,7 @@ public partial class MainWindow : Window
     }
     private void CollectClick(object s,RoutedEventArgs e)
     {
+        if(InTrash)return;
         if(pane==2 && Provider==Site.Fixture && Browser!=null && (vm.Query==B || vm.Query==""))
             Edit(library.ParseCitation(File.ReadAllText(Sample("citation.bib")),Site.Fixture));
         else if(pane==2 && Browser is not null)
@@ -328,10 +314,11 @@ public partial class MainWindow : Window
             Edit(new("",Source:Site.Local));
             vm.Message="请填写或粘贴题名。也可以返回网页，选中题名后右键收录。";
         }
-        else Edit(new(pane==2?vm.Query:LibraryQuery.Text.Trim(),Source:Site.Local));
+        else Edit(new(pane==2?vm.Query:LibraryQuery.Trim(),Source:Site.Local));
         TitleEdit.Focus();
     }
     private void CitationClick(object s,RoutedEventArgs e)=>Run(async ()=>{
+        if(InTrash)return;
         var dialog=new OpenFileDialog { Filter="引文文件|*.bib;*.bibtex;*.ris" };
         if(dialog.ShowDialog(this)!=true)return;
         BatchClick(s,e);
@@ -346,7 +333,7 @@ public partial class MainWindow : Window
         vm.Capture(reader.Position);
         vm.Query=item.Title;
         await vm.RefreshAsync(item.Id);
-        SidePane();
+        await LocateSearchResultAsync(item);
     });
     private string Draft=>System.Text.Json.JsonSerializer.Serialize(new {vm.Title,vm.Authors,vm.Year,vm.Venue,vm.Doi,vm.Note,vm.CitationProjectId,vm.Volume,vm.Issue,vm.Pages,vm.AbstractText});
     private async Task SaveAsync(bool reuse=false,bool separate=false)
@@ -402,7 +389,7 @@ public partial class MainWindow : Window
                 else if(editParent==0 || editParent==6)
                 {
                     vm.Reset();
-                    LibraryQuery.Clear();
+                    LibraryQuery="";
                     stateFilter=null;
                     filter=vm.Scope==null?"all":"project";
                     tag=null;
@@ -429,7 +416,7 @@ public partial class MainWindow : Window
         e.Cancel=true;
         if(exiting)return;
         if(protection!=null){vm.Message="请等待资料保护操作完成，或先取消。";return;}
-        if(batchBusy || saving || opening || closingTab || loadingPreview || movingPapers || pendingAnnotations>0){vm.Message="当前操作完成后即可退出。";return;}
+        if(batchBusy || saving || opening || closingTab || loadingPreview || movingPapers || pendingAnnotations>0 || searchActionBusy || localSearchOpening){vm.Message="当前操作完成后即可退出。";return;}
         if(running.Count>0 && MessageBox.Show(this,"取消未完成的接收并退出？已进入提交的任务将等待完成。","任务进行中",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         exiting=true;
         try
@@ -439,6 +426,7 @@ public partial class MainWindow : Window
             await PreserveEditsAsync();
             await RememberAsync();
             foreach(var browser in browsers.Values) await browser.StopAsync(false);
+            CloseLocalSearch();
             Reader.Dispose();
             Validator.Dispose();
             exit=true;

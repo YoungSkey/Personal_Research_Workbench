@@ -6,16 +6,17 @@ namespace ResearchWorkbench.Infrastructure;
 
 public sealed partial class Library
 {
-    public Task<ProjectRef> CreateProjectAsync(string name,string? parentId=null) => RunAsync(db =>
+    public Task<ProjectRef> CreateProjectAsync(string name,string? parentId=null,string description="",string color="#527CA8") => RunAsync(db =>
     {
         name=name.Trim();
         if (name.Length is 0 or >100 || db.Project.Any(p=>p.Name==name && p.ParentId==parentId) ||
             parentId!=null && !db.Project.Any(p=>p.Id==parentId))
             throw new WorkbenchException(Failure.InvalidInput);
-        var item=new Project{Name=name,ParentId=parentId};
+        ValidateProjectAppearance(description,color);
+        var item=new Project{Name=name,ParentId=parentId,Description=description.Trim(),Color=color.ToUpperInvariant()};
         db.Project.Add(item);
         db.LibraryInfo.Single().DataRevision++;
-        return new ProjectRef(item.Id,item.Name,parentId);
+        return new ProjectRef(item.Id,item.Name,parentId){Description=item.Description,Color=item.Color};
     },true);
 
     // Project the library in a single read. Deleted rows no longer have a SearchDocument.

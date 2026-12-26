@@ -187,7 +187,7 @@ public sealed partial class Library
     {
         var m=ReadRecord<Manifest>(CheckedFile(root,"manifest.json"));
         Check(m.Format<=1 && m.Schema<=Version,Failure.SchemaTooNew);
-        Check(m.Format==1 && m.Schema is 3 or Version && m.Database.Path=="library.db" && m.Database.Bytes>0);
+        Check(m.Format==1 && m.Schema is 3 or 4 or Version && m.Database.Path=="library.db" && m.Database.Bytes>0);
         Check(System.Version.TryParse(m.ApplicationVersion,out _) && m.CreatedAt!=default);
         if(restore!=null)Check(m.Sample==Paths.Sample,Failure.LibraryModeMismatch);
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);

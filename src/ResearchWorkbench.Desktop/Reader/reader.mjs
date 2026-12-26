@@ -414,8 +414,7 @@ menu.addEventListener("click",e=>{
     }else if(["mark","comment","note"].includes(action)){
         annotate(action,String(sel).trim().slice(0,2048));
         sel.removeAllRanges();
-    }else if(action==="selection")reportSelection(String(sel).trim().slice(0,1024));
-    else post(action,{text:String(sel).trim().slice(0,1024),...offsets()});
+    }else post(action,{text:String(sel).trim().slice(0,1024),...offsets()});
     menu.hidden=true;
 });
 addEventListener("resize",()=>{if(!menu.hidden)placeMenu();});

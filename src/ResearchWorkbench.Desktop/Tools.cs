@@ -44,6 +44,7 @@ public partial class MainWindow
     private CancellationTokenSource? importing;
     private void BatchClick(object s,RoutedEventArgs e)
     {
+        if(InTrash)return;
         if(pane!=3)revising=null;
         if(batchBusy && batchScope!=vm.ProjectId){vm.Message="正在导入其他课题，请等待当前操作完成。";return;}
         if(batchScope!=vm.ProjectId)batch.Clear();

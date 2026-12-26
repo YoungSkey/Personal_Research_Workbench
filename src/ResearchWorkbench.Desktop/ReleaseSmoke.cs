@@ -26,13 +26,17 @@ public partial class MainWindow
             Verify(Fits(ReturnButton) && Fits(ActiveHost) && ActiveHost.Text=="journal.invalid" &&
                 Fits(AddressBox) && Fits(GoButton) && Fits(CollectTitleButton) && Fits(AddPdfButton) && Fits(Expand) && Fits(WebPanel)
                 && WebPanel.ActualHeight>=100,$"Address, host, page, collection and return controls at {width}x{height} DIP");
-            if(height>=690)continue;
-            LookupToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            UpdateLayout();
-            Verify(Fits(SearchBox) && Fits(LookupToggle) && !expanded,$"Local lookup reachable at {width} DIP");
-            LookupToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            UpdateLayout();
-            Verify(!LocalLookup.IsVisible && Fits(WebPanel) && vm.Query==B,$"Collapse preserves lookup and browser at {width} DIP");
+            Verify(Fits(LocalSearchButton),$"Global local search reachable at {width} DIP");
+            var search=Dispatcher.InvokeAsync(async ()=>{
+                await UntilAsync(()=>localSearch!=null);
+                var dialog=localSearch!;
+                await UntilAsync(()=>dialog.SearchStatus.Text!="正在查找本地文献…");
+                Verify(dialog.IsVisible && dialog.SearchInput.ActualWidth>50,$"Independent search fits at {width} DIP");
+                dialog.Close();
+            }).Task.Unwrap();
+            await ShowLocalSearchAsync();
+            await search;
+            Verify(Fits(WebPanel) && pane==2,$"Closing search preserves browser at {width} DIP");
         }
         Width=1440;Height=810;
         UpdateLayout();

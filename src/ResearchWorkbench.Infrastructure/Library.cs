@@ -41,7 +41,7 @@ public sealed partial class Library : IWorkspace
     private readonly SemaphoreSlim writer = new(1), readers = new(4);
     public Locations Paths { get; }
     public string LibraryId { get; private set; } = "";
-    internal const int Version = 4;
+    internal const int Version = 5;
 
     public static Task<Library> OpenAsync(Locations paths, bool allowUpgrade=true) => Task.Run(() =>
     {

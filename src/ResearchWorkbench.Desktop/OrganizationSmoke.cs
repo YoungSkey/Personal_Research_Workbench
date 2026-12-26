@@ -119,10 +119,10 @@ public partial class MainWindow
         OrganizeClick(this,new());
         await apply;
         await UntilAsync(()=>vm.Message=="已处理 2 篇文献。");
-        LibraryQuery.Text="共同阅读";
+        LibraryQuery="共同阅读";
         await UntilAsync(()=>Local.Items.Count==2);
         Verify(Local.Items.Cast<PaperLine>().All(row=>row.Labels.Contains("共同阅读")),"Batch tag dialog and library query filter both records");
-        LibraryQuery.Clear();
+        LibraryQuery="";
         await Task.Delay(230);
         HistoryNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Verify(Local.Items.Count>0 && Local.Items.Cast<PaperLine>().All(row=>row.Started),"History only lists previously read papers");

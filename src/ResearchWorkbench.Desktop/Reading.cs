@@ -16,8 +16,9 @@ public partial class MainWindow
     {
         if(pane>=2)return;
         var p=Inspected;
+        UpdateDirectActions();
         UpdateMarkPanel(p);
-        if(p?.Deleted!=null)notes=false;
+        if(InTrash || p?.Deleted!=null)notes=false;
         Highlight(NoteTab,notes);Highlight(DetailTab,!notes);
         NoteTab.IsEnabled=p!=null && p.Deleted==null;
         Notes.Visibility=Show(p!=null && notes);
@@ -38,15 +39,19 @@ public partial class MainWindow
                 !ready?"已保存 PDF  ·  阅读器不可用":"已收藏  ·  本地可读";
             bool pending=edits.TryGetValue(p.Id,out var draft);
             string body=pending?draft.Text:p.Fields.Note;
-            DetailNote.Text=deleted?"恢复后可查看原笔记和题录信息。":body==""?"暂无笔记":body;
+            DetailNote.Text=body==""?"暂无笔记":body;
             ReadState.SelectedIndex=Array.IndexOf(States,pending?draft.State:p.ReadingState);
             ReadState.IsEnabled=!deleted;
+            ReadState.Visibility=Show(!deleted);
+            ReadStateView.Visibility=Show(deleted);
+            ReadStateView.Text=StateLabels[Math.Max(0,Array.IndexOf(States,p.ReadingState))];
             FileInfoText.Text=p.AttachmentId==null?"尚未添加 PDF":$"PDF   ·   {p.Pages} 页   ·   {p.Bytes/1024d:N0} KB";
             AttachmentLabel.Text="附件  "+p.AttachmentCount;
             ExtraFile.Visibility=Show(!deleted && p.AttachmentId!=null);
             MainAction.Content=deleted?"恢复到原课题":!ready?"查看阅读器修复说明":p.AttachmentId==null?"补充全文":pane==1?"返回阅读":
                 p.Last!=null?$"继续阅读   ·   第 {p.Last.Page} 页":"打开 PDF";
-            LastCollected.Visibility=Show(collected?.Parent==p.Id);
+            MainAction.Visibility=Show(!deleted);
+            LastCollected.Visibility=Show(!deleted && collected?.Parent==p.Id);
             NoteTitle.Text=p.Title;
             NotePage.Text=pane==1?$"第 {reader.Position.Page} 页   /   共 {reader.Pages} 页":item.Project;
             Excerpt.Visibility=Show(excerpt?.Id==p.Id);
@@ -68,6 +73,7 @@ public partial class MainWindow
     private void SelectInspector(bool showNotes)
     {
         if(pane is 2 or 3 && vm.Current!=null)Navigate(1);
+        if(InTrash)showNotes=false;
         resumeBrowser=false;
         singleDetail=ActualWidth<960;
         if(!singleDetail && inspectorHidden){inspectorHidden=false;SavePreferences();}

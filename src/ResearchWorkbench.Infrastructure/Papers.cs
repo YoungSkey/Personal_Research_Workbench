@@ -35,7 +35,7 @@ public sealed partial class Library
                 if(!seen.Add(parent)) throw new WorkbenchException(Failure.IntegrityFailed);
                 path=items[parent].Name+" / "+path;
             }
-            return new ProjectRef(p.Id,p.Name,p.ParentId,p.Revision){Path=path};
+            return new ProjectRef(p.Id,p.Name,p.ParentId,p.Revision){Path=path,Description=p.Description,Color=p.Color};
         }).OrderBy(p=>p.Path).ToArray();
     },false);
 

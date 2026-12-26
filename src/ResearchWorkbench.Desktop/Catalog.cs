@@ -24,7 +24,8 @@ public partial class MainWindow
         new[]{"#2275BF","#068477","#8866C0","#CC8438","#CB5A69"}[text.Sum(c=>(int)c)%5];
     private sealed record ProjectLine(ProjectRef Project,int Count)
     {
-        public string Indented=>new string('　',Project.Path.Split(" / ").Length-1)+Project.Name;
+        public string Indented=>new string('　',Math.Min(3,Project.Path.Split(" / ").Length-1))+Project.Name;
+        public string Tooltip=>Project.Path+(Project.Description==""?"":"\n"+Project.Description);
     }
     private sealed record TagLine(string Name,int Count,string Color);
     private sealed record PaperLine(PaperView Paper,string Project)
@@ -99,7 +100,7 @@ public partial class MainWindow
             LibraryTitle.Text=filter switch{"trash"=>"回收站","project"=>vm.Scope?.Name,"recent"=>"最近阅读","inbox"=>"收件箱",
                 "missing"=>"待补全文","tag"=>"#"+tag,_=>"全部文献"};
             LibraryTitle.ToolTip=LibraryTitle.Text;
-            string term=LibraryQuery.Text.Trim();
+            string term=filter=="trash"?"":LibraryQuery.Trim();
             IEnumerable<PaperView> items=filter switch
             {
                 "trash"=>trash,"project"=>catalog.Where(p=>p.Projects.Contains(vm.Scope?.Id)),
@@ -108,17 +109,20 @@ public partial class MainWindow
                 "inbox"=>catalog.Where(p=>p.Projects.Length==0),
                 "missing"=>catalog.Where(p=>p.AttachmentId==null),_=>catalog
             };
-            if(stateFilter!=null)items=items.Where(p=>p.ReadingState==stateFilter);
-            if(yearFilter!=null)items=items.Where(p=>p.Fields.Year==yearFilter);
-            if(fullFilter!=null)items=items.Where(p=>(p.AttachmentId!=null)==fullFilter);
-            if(extraTag!=null)items=items.Where(p=>LabelsFor(p).Contains(extraTag));
+            if(filter!="trash")
+            {
+                if(stateFilter!=null)items=items.Where(p=>p.ReadingState==stateFilter);
+                if(yearFilter!=null)items=items.Where(p=>p.Fields.Year==yearFilter);
+                if(fullFilter!=null)items=items.Where(p=>(p.AttachmentId!=null)==fullFilter);
+                if(extraTag!=null)items=items.Where(p=>LabelsFor(p).Contains(extraTag));
+            }
             if(term!="")
             {
                 if(hits==null || term!=hitTerm)SetHits(term,MatchFields(catalog,trash,term,default));
                 items=items.Where(p=>hits!.ContainsKey(p.Id)).Select(p=>p with {HitField=hits![p.Id]});
                 if(order==LibrarySort.Default)items=items.OrderBy(p=>p.HitField switch{"DOI"=>0,"题名"=>1,"作者"=>2,_=>3});
             }
-            items=order switch
+            items=(filter=="trash"?LibrarySort.Default:order) switch
             {
                 LibrarySort.Title=>items.OrderBy(p=>p.Title,StringComparer.CurrentCultureIgnoreCase),
                 LibrarySort.Author=>items.OrderBy(p=>p.Fields.Authors=="").ThenBy(p=>p.Fields.Authors,StringComparer.CurrentCultureIgnoreCase).ThenBy(p=>p.Title),
@@ -143,7 +147,7 @@ public partial class MainWindow
             Local.SelectedItem=rows.FirstOrDefault(p=>p.Paper.Id==select)??rows.FirstOrDefault();
             CountLabel.Text=visible.Length+" 篇";
             EmptyLibrary.Visibility=Show(rows.Count==0);
-            EmptyMessage.Text=term!="" || stateFilter!=null?"没有匹配的文献":filter=="trash"?"回收站为空":"这里还没有文献";
+            EmptyMessage.Text=filter!="trash" && (term!="" || stateFilter!=null)?"没有匹配的文献":filter=="trash"?"回收站为空":"这里还没有文献";
             FilterButton.Content=stateFilter==null?"筛选":StateLabels[Array.IndexOf(States,stateFilter)];
             bool refined=yearFilter!=null || fullFilter!=null || extraTag!=null;
             if(refined)FilterButton.Content="已筛选";
@@ -159,7 +163,7 @@ public partial class MainWindow
         filter=choice;tag=label;stateFilter=null;
         ClearRefinements();
         singleNav=singleDetail=false;
-        LibraryQuery.Clear();
+        LibraryQuery="";
         RenderLibrary();
         if(choice=="trash")Run(()=>ReloadCatalogAsync());
         Layout();
@@ -175,39 +179,20 @@ public partial class MainWindow
     }
     private void FilterClick(object s,RoutedEventArgs e)=>SelectFilter(s==MissingNav?"missing":s==InboxNav?"inbox":
         s==TrashNav?"trash":s==HistoryNav?"recent":"all");
-    private void NewProjectClick(object s,RoutedEventArgs e)
-    {
-        ProjectInput.Visibility=Show(!ProjectInput.IsVisible);
-        if(ProjectInput.IsVisible)ProjectNameBox.Focus();
-    }
-    private void ProjectKey(object s,KeyEventArgs e)
-    {
-        if(e.Key!=Key.Enter)return;
-        e.Handled=true;
-        if(!e.IsRepeat)CreateProjectClick(s,e);
-    }
-    private void CreateProjectClick(object s,RoutedEventArgs e)=>Run(async ()=>{
-        string name=ProjectNameBox.Text.Trim();
-        if(name=="" || vm.Projects.Any(p=>p.ParentId==null && p.Name==name)){vm.Message="请填写一个尚未使用的课题名称。";return;}
-        var project=await library.CreateProjectAsync(name);
-        vm.Projects=await library.ProjectsAsync();
-        await ReloadCatalogAsync();
-        ProjectNameBox.Clear();
-        ProjectInput.Visibility=Visibility.Collapsed;
-        SelectFilter("project",project);
-        vm.Message="课题已创建，可导入文献或手动收录。";
-    });
+    private void NewProjectClick(object s,RoutedEventArgs e)=>Run(()=>ProjectDialogAsync(null));
     private int queryVersion;
-    private void LibraryQueryChanged(object s,TextChangedEventArgs e)=>Run(async ()=>{
+    private string libraryQuery="";
+    private string LibraryQuery {get=>libraryQuery;set{if(InTrash)value="";if(libraryQuery==value)return;libraryQuery=value;LibraryQueryChanged();}}
+    private void LibraryQueryChanged()=>Run(async ()=>{
         int seq=++queryVersion;
         resultIndex=0;
         queryCancel?.Cancel();
         using var cancel=new CancellationTokenSource();
         queryCancel=cancel;
-        Placeholder.Visibility=Show(LibraryQuery.Text=="");
-        SearchHint.Visibility=Show(QueryPanel.Width>285 && LibraryQuery.Text=="");
-        ResetSearch.Visibility=Show(LibraryQuery.Text!="");
-        string term=LibraryQuery.Text.Trim();
+        string term=LibraryQuery.Trim();
+        ActiveLibraryQuery.Text=term==""?"":"筛选："+term;
+        ActiveLibraryQuery.ToolTip=term;
+        ActiveLibraryQuery.Visibility=ResetSearch.Visibility=Show(term!="");
         var active=catalog;
         var deleted=trash;
         try
@@ -225,7 +210,7 @@ public partial class MainWindow
         catch(OperationCanceledException) when(cancel.IsCancellationRequested){return;}
         finally{if(queryCancel==cancel)queryCancel=null;}
     });
-    private void ClearQuery(object s,RoutedEventArgs e){LibraryQuery.Clear();LibraryQuery.Focus();}
+    private void ClearQuery(object s,RoutedEventArgs e)=>LibraryQuery="";
     private void LibrarySelection(object s,SelectionChangedEventArgs e)
     {
         if(rendering || pane!=0)return;
@@ -254,15 +239,16 @@ public partial class MainWindow
         else if(pane==1)ViewReading(s,e);
         else OpenLocal(s,e);
     }
-    private void AttachSelected(object s,RoutedEventArgs e)=>Run(async ()=>{
-        var p=Inspected;
+    private void AttachSelected(object s,RoutedEventArgs e)=>Run(()=>AttachPaperAsync(Inspected));
+    private async Task AttachPaperAsync(PaperView? p)
+    {
         if(p==null || p.Deleted!=null){vm.Message="请选择资料库中的论文。";return;}
         RequireReader();
         var choice=AttachmentChoice.Capture(p,vm.Scope is {} scope && p.Projects.Contains(scope.Id)?scope.Id:null,vm.Origin?.ContextId);
         var dialog=new OpenFileDialog {Filter="PDF 或 CAJ|*.pdf;*.caj|所有文件|*.*",Title="补充全文 · "+p.Title};
         if(dialog.ShowDialog(this)!=true)return;
         await TransferAsync(library.Import(dialog.FileName),Site.Local,choice:choice);
-    });
+    }
     private async Task ChangeTrashAsync()
     {
         if(Inspected is not {} p)return;
@@ -300,6 +286,7 @@ public partial class MainWindow
     }
     private void FilterOptions(object s,RoutedEventArgs e)
     {
+        if(InTrash)return;
         var options=new List<(string Title,Action Action)>();
         options.Add(("组合筛选…",RefineResults));
         options.Add(("重置筛选",()=>{ClearRefinements();stateFilter=null;RenderLibrary();}));
@@ -312,35 +299,33 @@ public partial class MainWindow
             options.Add(((order==sort?"✓   ":"　 ")+"排序 · "+SortLabels[(int)sort],()=>ApplySort(sort)));
         Menu(s,options);
     }
-    private void LibraryOptions(object s,RoutedEventArgs e)
+    private void ExportClick(object s,RoutedEventArgs e)=>Run(ExportSelectionAsync);
+    private void TrashClick(object s,RoutedEventArgs e)=>Run(ChangeTrashAsync);
+    private void PurgeClick(object s,RoutedEventArgs e)=>Run(async ()=>{
+        if(Inspected is {Deleted:not null} p)await PurgeSelectedAsync(p);
+    });
+    private void CleanupClick(object s,RoutedEventArgs e)=>Run(async ()=>{
+        if(pane!=4 || !TaskCleanup.IsEnabled)return;
+        TaskCleanup.IsEnabled=false;
+        try {vm.Message=$"待清理文件 {await library.CleanupAsync()} 份。";TaskHint.Text=vm.Message;}
+        finally{TaskCleanup.IsEnabled=true;}
+    });
+    private void UpdateDirectActions()
     {
-        var actions=new List<(string,Action)>();
-        if(Inspected is {} p)
-        {
-            actions.Add(("查看详情",()=>ShowDetails(s,e)));
-            if(p.Deleted==null)
-            {
-                actions.Add(("校对题录",()=>EditSelected(s,e)));
-                actions.Add(("文件与版本",()=>VersionsClick(s,e)));
-                actions.Add(("查重与合并",()=>CompareClick(s,e)));
-                actions.Add(("整理课题和标签",()=>OrganizeClick(s,e)));
-                actions.Add(($"导出引文…  ({Selection().Length} 篇)",()=>Run(ExportSelectionAsync)));
-                actions.Add(("阅读笔记",()=>ShowNotes(s,e)));
-                actions.Add(("补充全文",()=>AttachSelected(s,e)));
-            }
-            else
-            {
-                actions.Add(("永久清除…",()=>Run(()=>PurgeSelectedAsync(p))));
-            }
-            actions.Add((p.Deleted==null?"移至回收站":"恢复到原课题",()=>Run(ChangeTrashAsync)));
-        }
-        if(filter=="trash") actions.Add(("重试未完成的文件清理",()=>Run(async ()=>vm.Message=$"待清理文件 {await library.CleanupAsync()} 份。")));
-        if(filter=="project") actions.Add(("管理当前课题",()=>ProjectOptions(s,e)));
-        actions.Add(("手动收录",()=>CollectClick(s,e)));
-        actions.Add(("导入引文",()=>CitationClick(s,e)));
-        actions.Add(("恢复草稿",()=>RecoverDraft(s,e)));
-        actions.Add(("任务中心",()=>JobsClick(s,e)));
-        actions.Add(("设置",()=>SettingsClick(s,e)));
-        Menu(s,actions);
+        var p=Inspected;
+        bool active=p is {Deleted:null},deleted=p is {Deleted:not null};
+        bool inTrash=InTrash;
+        ActiveLibraryActions.Visibility=Show(!inTrash);
+        TrashActions.Visibility=Show(inTrash);
+        LibraryOrganize.Visibility=LibraryExport.Visibility=LibraryTrash.Visibility=Show(active);
+        LibraryRestore.IsEnabled=LibraryPurge.IsEnabled=inTrash && deleted;
+        PaperHeader.Text=inTrash?"题名与来源":"题名与来源    ·    拖入 PDF";
+        PaperHeader.ToolTip=inTrash?null:"拖入 PDF 直接收录，拖动论文到左侧课题可调整分类。按住 Ctrl 可保留原课题。";
+        ReadingActions.Visibility=Show(pane==1 && active);
+        CompactDetails.Visibility=Show(!Inspector.IsVisible || ActualWidth<960);
+        CompactNotes.Visibility=Show(!inTrash && (!Inspector.IsVisible || ActualWidth<960));
+        CompactNotes.IsEnabled=active;
+        NoteTab.Visibility=InspectorBrowser.Visibility=Show(!inTrash);
+        UpdateSearchContext();
     }
 }

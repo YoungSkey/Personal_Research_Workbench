@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     // 0 library, 1 reading, 2 lookup/browser, 3 citation, 4 tasks, 5 settings, 6 import
     private int toolParent,editParent;
-    private bool singleDetail,singleNav,outlineHidden,configuring=true,notes,showShortLookup;
+    private bool singleDetail,singleNav,outlineHidden,configuring=true,notes;
     private bool inspectorHidden,resumeBrowser;
     private readonly SemaphoreSlim preferenceGate=new(1);
     private double sidebar=216,detailWidth=336,webFraction=.44;
@@ -22,21 +22,18 @@ public partial class MainWindow
     {
         vm.PropertyChanged+=(_,args)=>{
             if(args.PropertyName==nameof(vm.Jobs))RenderJobs();
-            if(args.PropertyName==nameof(vm.Papers))
-                Results.Visibility=Matches.Visibility=Show(vm.Papers.Length>0);
+
         };
         LibraryPanel.SizeChanged+=(_,e)=>{
             double width=e.NewSize.Width;
             TagHeader.Visibility=Show(width>=730);
             FullHeader.Visibility=Show(width>=580);
-            FilterButton.Visibility=Show(width>=712);
+            FilterButton.Visibility=Visibility.Visible;
             CountLabel.Visibility=Show(width>=670);
             LibraryTitle.MaxWidth=width<610?90:176;
-            QueryPanel.Width=Math.Clamp(width-(width>=712?532:width>=610?445:355),100,345);
             NavToggle.Visibility=Show(ActualWidth<1280 || outlineHidden);
-            CompactDetails.Visibility=Show(ActualWidth<960);
-            QueryPanel.Margin=new Thickness(ActualWidth>=1280?Math.Max(16,width-812):6,0,9,0);
-            SearchHint.Visibility=Show(QueryPanel.Width>285 && LibraryQuery.Text=="");
+            CompactDetails.Visibility=Show(!Inspector.IsVisible || ActualWidth<960);
+            CompactNotes.Visibility=Show(!InTrash && (!Inspector.IsVisible || ActualWidth<960));
         };
         Reading.SizeChanged+=(_,e)=>{
             bool wrap=e.NewSize.Width<772;
@@ -107,7 +104,7 @@ public partial class MainWindow
         else if(pane>=4)Navigate(toolParent);
         else if(singleDetail || singleNav){singleDetail=singleNav=false;Layout();}
         else if(pane==2 || vm.Origin!=null)ReturnClick(s,e);
-        else if(pane==0)LibraryQuery.Clear();
+        else if(pane==0)LibraryQuery="";
         if(pane==0)vm.Reset();
     }
     private void ViewReading(object s,RoutedEventArgs e)
@@ -192,28 +189,21 @@ public partial class MainWindow
                 case Key.L:
                     ShowSide(s,e);AddressBox.Focus();AddressBox.SelectAll();break;
                 case Key.K:
-                    ShowSide(s,e);SetShortLookup(true);break;
+                    LocalSearchClick(s,e);break;
+                case Key.O when InTrash:break;
                 case Key.O when pane!=3:
                     if(pane!=6)BatchClick(s,e);
                     if(pane==6)PickFiles(s,e);
                     break;
-                case Key.S when Notes.IsVisible: SaveNoteClick(s,e);break;
+                case Key.S when Notes.IsVisible && !InTrash: SaveNoteClick(s,e);break;
                 case Key.F when pane==0:
-                    singleNav=singleDetail=false;Layout();
-                    LibraryQuery.Focus();LibraryQuery.SelectAll();break;
+                    LocalSearchClick(s,e);break;
                 case Key.F when pane==1 && Reader.IsVisible: FindInPdf(s,e);break;
                 case Key.W when pane==1: CloseActiveReadingTab();break;
                 default:return;
             }
             e.Handled=true;
         }
-    }
-    private void ToggleLookup(object s,RoutedEventArgs e)=>SetShortLookup(!showShortLookup);
-    private void SetShortLookup(bool show)
-    {
-        showShortLookup=show;
-        Layout();
-        if(show){SearchBox.Focus();SearchBox.SelectAll();}
     }
     private void Resize(object s,SizeChangedEventArgs e)=>Layout();
     private void ExpandClick(object s,RoutedEventArgs e){expanded=!expanded;Navigate(2);}
@@ -242,7 +232,6 @@ public partial class MainWindow
     {
         resumeBrowser=hideBrowser;
         int old=pane;
-        if(old!=2 || next!=2)showShortLookup=false;
         if(next!=1)openRequest++;
         bool visible=Reading.IsVisible;
         double center=LeftWidth.ActualWidth+MiddleWidth.ActualWidth/2;
@@ -293,6 +282,7 @@ public partial class MainWindow
         ReturnButton.Visibility=Show((vm.Origin?.Original!=null || side) && !tools);
         BrowseButton.Visibility=Show(!side && !tools && w>=600);
         JobsButton.Visibility=Show(w>=730 && pane!=4);
+        CompactJobsButton.Visibility=Show(w<730 && pane!=4);
         Highlight(LibraryTab,pane==0,true);Highlight(OtherTab,true,true);
         HighlightReadingTabs();
         Navigation.Visibility=Show(left);
@@ -324,12 +314,10 @@ public partial class MainWindow
         RightWidth.MinWidth=middle && right?(side?430:292):0;
         RightWidth.MaxWidth=middle && !side?Math.Max(292,Math.Min(720,w-(left?LeftWidth.Width.Value:0)-480)):double.PositiveInfinity;
         RightWidth.Width=right?(middle?new(side?Math.Clamp(w*webFraction,430,w-480):Math.Min(detailWidth,RightWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
-        bool shortWindow=ActualHeight<690;
-        LookupToggle.Visibility=Show(shortWindow && !expanded);
-        LookupToggle.Content=showShortLookup?"收起查找":"查本地";
-        LocalLookup.Visibility=Show(!expanded && (!shortWindow || showShortLookup));
+        CompactDetails.Visibility=Show(!Inspector.IsVisible || compact);
+        CompactNotes.Visibility=Show(!InTrash && (!Inspector.IsVisible || compact));
+        UpdateSearchContext();
         if(pane==6)BatchHint();
         Expand.Content=expanded?"收起":"展开";
-        Results.MaxHeight=ActualHeight<740?52:86;
     }
 }

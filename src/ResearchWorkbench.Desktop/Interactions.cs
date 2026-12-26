@@ -76,7 +76,6 @@ public partial class MainWindow
         vm.Capture(reader.Position);
         var browser=await GetBrowserAsync(site);
         if(Provider!=site || !policy.Enabled(site))return;
-        SetShortLookup(false);
         HomePanel.Visibility=Visibility.Collapsed;
         FixtureActions.Visibility=Show(site==Site.Fixture);
         vm.Message=site==Site.Fixture?"受控样例 · 选中页面题名后右键收录。":"请在原站搜索框中输入或粘贴检索词，由你提交。";
@@ -221,7 +220,7 @@ public partial class MainWindow
     }
     private void LocateClick(object s,RoutedEventArgs e)=>Run(async ()=>{
         if(ChosenJob?.PaperId is string id && await library.GetAsync(await library.ResolveAsync(id)) is PaperView p)
-        {vm.Query=p.Title;await vm.RefreshAsync(p.Id);SidePane();if(p.Id!=id)vm.Message="原条目已合并，请核对新的文件归属。";}
+        {vm.Query=p.Title;await vm.RefreshAsync(p.Id);await LocateSearchResultAsync(p);if(p.Id!=id)vm.Message="原条目已合并，请核对新的文件归属。";}
         else vm.Message="请选中目标仍存在的任务。";
     });
     private void ConfirmClick(object s,RoutedEventArgs e)

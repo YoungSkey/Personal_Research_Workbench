@@ -56,6 +56,8 @@ public sealed partial class Library
         long version=Number(db,"SELECT SchemaVersion FROM LibraryInfo WHERE Id=1");
         Check(version<=Version,Failure.SchemaTooNew);
         Check(version==schema && Number(db,"SELECT count(*) FROM LibraryInfo")==1);
+        if(schema>=5)
+            Check(Number(db,"SELECT EXISTS(SELECT 1 FROM Project WHERE length(Description)>2000 OR length(Color)<>7 OR substr(Color,1,1)<>'#' OR length(trim(substr(Color,2),'0123456789ABCDEFabcdef'))<>0)")==0);
         if(schema>=4)
         {
             Check(Number(db,"""
@@ -143,7 +145,8 @@ public sealed partial class Library
         {
             token.ThrowIfCancellationRequested();
             string filter=table=="FileObject"?" WHERE EXISTS (SELECT 1 FROM Attachment WHERE FileObjectId=FileObject.Id)":"";
-            var projection=schema==3 && table=="ReadingPosition"?"*,0":"*";
+            var projection=schema==3 && table=="ReadingPosition"?"*,0":
+                schema<5 && table=="Project"?"*,'','#527CA8'":"*";
             using var select=Sql(source,$"SELECT {projection} FROM {table}"+filter);
             using var rows=select.ExecuteReader();
             using var insert=db.CreateCommand();
@@ -158,7 +161,7 @@ public sealed partial class Library
                 insert.ExecuteNonQuery();
             }
         }
-        if(schema==3)Execute(db,"UPDATE LibraryInfo SET SchemaVersion=4",transaction);
+        if(schema<Version)Execute(db,$"UPDATE LibraryInfo SET SchemaVersion={Version}",transaction);
         if(rebuild)Execute(db,PopulateSearch,transaction);
         transaction.Commit();
         if(rebuild)Check(Number(db,"SELECT count(*) FROM SearchFts")==Number(db,"SELECT count(*) FROM Paper WHERE DeletedAt IS NULL"));

@@ -90,6 +90,7 @@ public partial class MainWindow
         }
     }
     private void RecoverDraft(object s,RoutedEventArgs e)=>Run(async ()=>{
+        if(InTrash)return;
         await PersistCitationsAsync();
         await RememberDraftsAsync();
         var available=await library.DraftsAsync();

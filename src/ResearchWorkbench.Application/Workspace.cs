@@ -5,6 +5,8 @@ namespace ResearchWorkbench.Application;
 public record ProjectRef(string Id, string Name, string? ParentId=null, int Revision=1)
 {
     public string Path { get; init; } = Name;
+    public string Description { get; init; } = "";
+    public string Color { get; init; } = "#527CA8";
 }
 public record VersionView(string Id,string Label,string Role,bool Default,bool Available,int Pages,long Bytes,
     int References,Position? Last,string Fingerprint);
@@ -48,8 +50,8 @@ public delegate Task DeliverFile(string stagingPath, CancellationToken token);
 public interface IWorkspace : ILibrary, ILibraryProtection, IReading
 {
     Task<ProjectRef[]> ProjectsAsync();
-    Task<ProjectRef> CreateProjectAsync(string name,string? parentId=null);
-    Task ChangeProjectAsync(ProjectRef project,string name,string? parentId,bool delete=false);
+    Task<ProjectRef> CreateProjectAsync(string name,string? parentId=null,string description="",string color="#527CA8");
+    Task ChangeProjectAsync(ProjectRef project,string name,string? parentId,bool delete=false,string? description=null,string? color=null);
     Task OrganizeAsync(Review[] papers,string? projectId,bool remove,string? tag=null);
     Task MovePapersAsync(Review[] papers,ProjectRef? source,ProjectRef target);
     Task<int> SyncFoldersAsync(CancellationToken token=default);

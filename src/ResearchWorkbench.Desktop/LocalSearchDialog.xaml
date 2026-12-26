@@ -1,0 +1,37 @@
+<Window x:Class="ResearchWorkbench.Desktop.LocalSearchDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Style="{StaticResource {x:Type Window}}" Title="本地文献搜索"
+ Width="670" Height="510" MinWidth="410" MinHeight="320" WindowStartupLocation="CenterScreen" ShowInTaskbar="True" Topmost="False">
+ <Border Background="{DynamicResource Surface}" Padding="20">
+ <DockPanel>
+  <StackPanel DockPanel.Dock="Top">
+   <TextBlock Text="本地文献搜索" Style="{StaticResource Heading}"/>
+   <DockPanel Margin="0,10,0,6">
+    <Button DockPanel.Dock="Right" Content="搜索" Click="SearchClick" Style="{StaticResource Primary}"/>
+    <TextBox ToolTip="输入题名、作者、DOI、笔记等" x:Name="SearchInput" MaxLength="1024" AutomationProperties.Name="题名、作者、DOI 或笔记" KeyDown="InputKey" TextChanged="InputChanged"/>
+   </DockPanel>
+   <DockPanel Margin="0,0,0,6">
+    <Button DockPanel.Dock="Right" Content="复制检索词" Click="CopySearch" Style="{StaticResource Action}"/>
+    <TextBlock x:Name="SearchStatus" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+   </DockPanel>
+  </StackPanel>
+  <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" HorizontalAlignment="Right">
+   <Button x:Name="FilterHere" Content="筛选当前文献列表" Click="FilterClick" ToolTip="仅筛选当前普通文献列表"/>
+   <Button x:Name="Collect" Content="手动收录" Click="CollectSearch"/>
+   <Button x:Name="Locate" Content="查看详情" Click="LocateSearch" IsEnabled="False"/>
+   <Button x:Name="Attach" Content="补充全文" Click="AttachSearch" IsEnabled="False"/>
+   <Button x:Name="OpenPdf" Content="打开 PDF" Click="OpenSearch" Style="{StaticResource Primary}" IsEnabled="False"/>
+   <Button Content="关闭" Click="CloseSearch"/>
+  </WrapPanel>
+  <ListBox x:Name="SearchResults" SelectionChanged="SelectionChanged" MouseDoubleClick="DoubleClickResult" AutomationProperties.Name="本地匹配文献"
+           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+   <ListBox.ItemTemplate><DataTemplate>
+    <StackPanel Margin="4,7">
+     <TextBlock FontWeight="SemiBold" Text="{Binding Title}" TextWrapping="Wrap" ToolTip="{Binding Title}"/>
+     <TextBlock Text="{Binding Fields.Authors}" Style="{StaticResource Caption}" Margin="0,3"/>
+     <TextBlock Text="{Binding HitField,StringFormat=匹配字段：{0}}" Foreground="{DynamicResource Link}" FontSize="12"/>
+    </StackPanel>
+   </DataTemplate></ListBox.ItemTemplate>
+  </ListBox>
+ </DockPanel>
+ </Border>
+</Window>

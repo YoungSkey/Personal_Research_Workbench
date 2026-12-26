@@ -36,7 +36,13 @@ public sealed partial class Library
         return true;
     },true);
 
-    public Task ChangeProjectAsync(ProjectRef project,string name,string? parentId,bool delete=false)=>RunAsync(db=>
+    private static void ValidateProjectAppearance(string description,string color)
+    {
+        if(description.Length>2000 || !Regex.IsMatch(color,@"\A#[0-9a-fA-F]{6}\z"))
+            throw new WorkbenchException(Failure.InvalidInput);
+    }
+
+    public Task ChangeProjectAsync(ProjectRef project,string name,string? parentId,bool delete=false,string? description=null,string? color=null)=>RunAsync(db=>
     {
         var item=db.Project.Find(project.Id)??throw new WorkbenchException(Failure.TargetChanged);
         if(item.Revision!=project.Revision) throw new WorkbenchException(Failure.RevisionConflict);
@@ -73,6 +79,9 @@ public sealed partial class Library
             }
             item.ParentId=parentId;
             item.Name=name;
+            ValidateProjectAppearance(description??item.Description,color??item.Color);
+            if(description!=null)item.Description=description.Trim();
+            if(color!=null)item.Color=color.ToUpperInvariant();
         }
         db.LibraryInfo.Single().DataRevision++;
         return true;

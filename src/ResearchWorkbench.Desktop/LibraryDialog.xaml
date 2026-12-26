@@ -29,7 +29,26 @@
      <TextBlock x:Name="InputLabel" Style="{StaticResource Field}"/>
      <TextBox x:Name="Input" MaxLength="100"/>
     </StackPanel>
-    <CheckBox Foreground="{DynamicResource Ink}" x:Name="Toggle" Visibility="Collapsed" Margin="0,14,0,4"/>
+    <StackPanel x:Name="ProjectAppearanceArea" Visibility="Collapsed">
+ <TextBlock Text="课题简介（可选）" Style="{StaticResource Field}"/>
+ <TextBox x:Name="ProjectDescription" MaxLength="2000" Height="74" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="课题简介"/>
+ <TextBlock Text="课题颜色" Style="{StaticResource Field}"/>
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
+  <ComboBox x:Name="ProjectColorChoices" Style="{StaticResource Dropdown}" AutomationProperties.Name="课题颜色" SelectionChanged="ProjectColorChanged">
+   <ComboBoxItem Tag="#527CA8" Content="蓝灰（默认）"/>
+   <ComboBoxItem Tag="#2878C8" Content="蓝色"/>
+   <ComboBoxItem Tag="#16866B" Content="绿色"/>
+   <ComboBoxItem Tag="#8A64BD" Content="紫色"/>
+   <ComboBoxItem Tag="#C77C32" Content="橙色"/>
+   <ComboBoxItem Tag="#CB5361" Content="红色"/>
+   <ComboBoxItem Tag="" Content="自定义颜色"/>
+  </ComboBox>
+  <TextBox Grid.Column="1" x:Name="ProjectColor" MaxLength="7" Margin="8,0,0,0" TextChanged="ProjectColorTextChanged" ToolTip="十六进制 RGB 颜色，例如 #527CA8" AutomationProperties.Name="颜色代码"/>
+  <Border Grid.Column="2" x:Name="ProjectColorPreview" Width="24" Height="24" CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource Ink}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+ </Grid>
+ </StackPanel>
+ <CheckBox Foreground="{DynamicResource Ink}" x:Name="Toggle" Visibility="Collapsed" Margin="0,14,0,4"/>
     <TextBlock x:Name="Summary" TextWrapping="Wrap" Margin="0,12,0,6"/>
     <ItemsControl x:Name="Fields">
      <ItemsControl.ItemTemplate>
