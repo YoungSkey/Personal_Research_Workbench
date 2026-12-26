@@ -48,9 +48,9 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
     };
     partial void OnScopeChanged(ProjectRef? value) => OriginLabel=ProjectName(ProjectId);
     partial void OnSelectedChanged(PaperView? value) => TargetLabel=value==null ? "先收录或选择本地条目" : "当前条目  "+value.Title;
-    public void Capture(Position pos)
+    public void Capture(Position pos,bool fromLibrary=false)
     {
-        Origin??=new(Keys.New(),Scope?.Id,Current,pos);
+        Origin??=new(Keys.New(),Scope?.Id,fromLibrary?null:Current,pos);
         OriginLabel=ProjectName(ProjectId);
         if (Origin.Original!=null) ReturnLabel=$"返回{(Origin.Original.Title=="Reading Diffusion Trajectories"?" A":"原文")} 第 {Origin.Position.Page} 页";
     }
@@ -109,7 +109,7 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
         source=c.Source;
         SourceName=Label(source);
     }
-    public async Task<Saved> SaveAsync(PaperView? reuse=null,bool separate=false,Review? edit=null)
+    public Citation CitationSnapshot()
     {
         if (Year!="" && !int.TryParse(Year,out _)) throw new WorkbenchException(Failure.InvalidInput);
         string body=Note;
@@ -126,6 +126,14 @@ internal sealed partial class WorkspaceModel(IWorkspace library) : ObservableObj
                 body+=(body==""?"":"\n")+"#"+label;
         }
         Citation c=new(Title,Authors,Year==""?null:int.Parse(Year),Doi,body,source,Venue,Volume,Issue,Pages,AbstractText);
+        if(!Terms.CanSearch(c.Title) || c.Year is <1000 or >9999 || c.Note.Length>64002 ||
+            (Terms.Doi(c.Doi) is {Length:>0} doi && !System.Text.RegularExpressions.Regex.IsMatch(doi,@"^10\.[0-9]{4,9}/[^?#\s]+$")))
+            throw new WorkbenchException(Failure.InvalidInput);
+        return c;
+    }
+    public async Task<Saved> SaveAsync(PaperView? reuse=null,bool separate=false,Review? edit=null)
+    {
+        var c=CitationSnapshot();
         if(edit!=null)
         {
             await library.EditAsync(edit,c,CitationProjectIds);

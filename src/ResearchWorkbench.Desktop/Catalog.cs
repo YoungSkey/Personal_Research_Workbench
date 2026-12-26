@@ -159,7 +159,8 @@ public partial class MainWindow
     }
     private void SelectFilter(string choice,ProjectRef? project=null,string? label=null)
     {
-        vm.Reset();vm.Scope=project;
+        if(choice=="trash" && LibraryBrowserVisible)CloseLibraryBrowser();
+        if(!LibraryBrowserVisible)vm.Reset();vm.Scope=project;
         filter=choice;tag=label;stateFilter=null;
         ClearRefinements();
         singleNav=singleDetail=false;
@@ -324,10 +325,8 @@ public partial class MainWindow
         LibraryRestore.IsEnabled=LibraryPurge.IsEnabled=inTrash && deleted;
         PaperHeader.Text=inTrash?"题名与来源":"题名与来源    ·    拖入 PDF";
         PaperHeader.ToolTip=inTrash?null:"拖入 PDF 后先核对信息与课题，再确认导入。拖动已入库论文到左侧课题可调整分类。";
-        CompactDetails.Visibility=Show(!Inspector.IsVisible || ActualWidth<960);
-        CompactNotes.Visibility=Show(!inTrash && (!Inspector.IsVisible || ActualWidth<960));
-        CompactNotes.IsEnabled=active;
-        NoteTab.Visibility=InspectorBrowser.Visibility=Show(!inTrash);
+        CompactDetails.Visibility=Show(!LibraryBrowserVisible && (!Inspector.IsVisible || ActualWidth<960));
+        NoteTab.Visibility=InspectorBrowser.Visibility=Show(pane==1 && !inTrash);
         UpdateSearchContext();
     }
 }

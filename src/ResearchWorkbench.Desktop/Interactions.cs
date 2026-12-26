@@ -54,12 +54,12 @@ public partial class MainWindow
             browser.AddressChanged+=value=>{if(Provider==site && site!=Site.Fixture && !AddressBox.IsKeyboardFocusWithin)AddressBox.Text=value;};
             browser.Selected+=title=>
             {
-                if(Browser!=browser || pane!=2)return;
+                if(Browser!=browser || !BrowserContext)return;
                 var source=browser.Source;
                 var address=browser.Address;
                 Dispatcher.BeginInvoke(()=>
                 {
-                    if(Browser!=browser || pane!=2 || browser.Address!=address)return;
+                    if(Browser!=browser || !BrowserContext || browser.Address!=address)return;
                     Edit(new(title,Source:source));
                     TitleEdit.Focus();
                 });
@@ -73,7 +73,7 @@ public partial class MainWindow
     private async Task OpenHomeAsync(Uri? address=null)
     {
         Site site=Provider;
-        vm.Capture(reader.Position);
+        vm.Capture(reader.Position,LibraryBrowserVisible);
         var browser=await GetBrowserAsync(site);
         if(Provider!=site || !policy.Enabled(site))return;
         HomePanel.Visibility=Visibility.Collapsed;
@@ -194,14 +194,14 @@ public partial class MainWindow
                 TaskList.SelectedItem=TaskList.Items.Cast<JobLine>().FirstOrDefault(row=>row.Job.Id==job.Id);
                 if(TaskList.SelectedItem!=null)TaskList.ScrollIntoView(TaskList.SelectedItem);
             }
-            if(job.State==Stage.Pending && pane is 2 or 4 && choice.ContextId==vm.Origin?.ContextId)
+            if(job.State==Stage.Pending && (BrowserContext || pane==4) && choice.ContextId==vm.Origin?.ContextId)
                 ShowPending(job.Id);
             return job;
         }
         finally { running.Remove(target.PaperId); }
     }
     private void ImportClick(object s,RoutedEventArgs e)=>Run(async ()=>{
-        if(pane==0 || pane==1) {AttachSelected(s,e);return;}
+        if(!BrowserContext && (pane==0 || pane==1)) {AttachSelected(s,e);return;}
         var retry=pane==4 && ChosenJob?.State is Stage.Cancelled or Stage.Failed?ChosenJob:null;
         if(pane==4 && retry==null){vm.Message="请先选择失败或取消的任务。";return;}
         await ChooseLocalAttachmentAsync(retry);

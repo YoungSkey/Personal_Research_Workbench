@@ -118,10 +118,9 @@
     <WrapPanel x:Name="ActiveLibraryActions" VerticalAlignment="Center">
      <Button Content="筛选" Tag="Filter" Click="FilterOptions" x:Name="FilterButton"/>
      <Button Content="导入文献" Tag="Add" Click="BatchClick"/>
-     <Button Content="手动收录" Click="CollectClick"/>
 
 
- <Button x:Name="CompactNotes" Content="笔记" Click="ShowNotes"/>
+
  <Button x:Name="LibraryOrganize" Content="编辑文献信息" Click="DocumentInfoClick"/>
  <Button x:Name="LibraryExport" Content="导出引文" Click="ExportClick"/>
  <Button x:Name="LibraryTrash" Content="移至回收站" Click="TrashClick"/>
@@ -201,10 +200,7 @@
        <Border Width="1" Height="18" Margin="4,0" Background="{DynamicResource Line}"/>
       <Button ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" Content="Rotate" ToolTip="顺时针旋转 90°" Click="RotatePage" x:Name="RotateTool"/>
       <Button ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" Content="Find" ToolTip="在 PDF 中查找" Click="FindInPdf" x:Name="PdfFind"/>
-       <Button x:Name="NotesTool" Style="{StaticResource Icon}" ToolTip="笔记与批注" Click="ShowNotes" AutomationProperties.Name="笔记与批注">
-        <Path Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.65" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,1 L16,1 L16,13 L11,18 L2,18 Z M11,18 L11,13 L16,13 M5.5,5.5 L12.5,5.5 M5.5,9 L11,9"/>
-       </Button>
-      <Button ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" Content="Globe" ToolTip="浏览器" Click="ShowSide"/>
+
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
        <Button ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" ToolTip="上一页" Content="Previous" Click="Previous"/>
@@ -230,7 +226,7 @@
    </Grid>
    <Border x:Name="Inspector" Grid.Column="2" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0" Background="{DynamicResource Surface}">
     <DockPanel>
-     <Border DockPanel.Dock="Top" Style="{StaticResource Bar}" Padding="10,0">
+     <Border x:Name="InspectorTabs" DockPanel.Dock="Top" Style="{StaticResource Bar}" Padding="10,0">
       <DockPanel LastChildFill="False">
 
        <Button x:Name="DetailTab" Style="{StaticResource SectionTab}" Content="详情" Click="ShowDetails" Margin="1,1,12,1"/>
@@ -284,9 +280,9 @@
       <DockPanel x:Name="Notes" Margin="22,14">
        <DockPanel DockPanel.Dock="Top"><Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="保存" Click="SaveNoteClick"/><TextBlock Text="笔记与批注" FontSize="16" FontWeight="Bold"/></DockPanel>
        <WrapPanel DockPanel.Dock="Top" Margin="0,5,0,0">
-        <Button Style="{StaticResource Action}" Content="区域批注" Click="AreaClick"/>
-        <Button Style="{StaticResource Action}" Content="旋转" Click="RotatePage"/>
-        <Button Style="{StaticResource Action}" Content="草稿" Click="RecoverDraft"/>
+
+
+        <Button x:Name="RecoverNoteDraft" Style="{StaticResource Action}" Content="恢复笔记草稿" Click="RecoverDraft"/>
        </WrapPanel>
        <TextBlock DockPanel.Dock="Top" x:Name="NoteTitle" FontWeight="Bold" FontSize="17" Margin="0,13,0,7" TextWrapping="Wrap" MaxHeight="78"/>
        <TextBlock DockPanel.Dock="Top" x:Name="NotePage" Style="{StaticResource Caption}"/>
@@ -341,7 +337,7 @@
     <Grid>
      <DockPanel x:Name="BrowserPane">
       <Border Style="{StaticResource Bar}" DockPanel.Dock="Top">
-       <DockPanel><Button ContentTemplate="{StaticResource IconContent}" DockPanel.Dock="Right" ToolTip="返回论文" Style="{StaticResource Icon}" Content="Close" Click="ReturnClick"/>
+       <DockPanel><Button x:Name="BrowserClose" ContentTemplate="{StaticResource IconContent}" DockPanel.Dock="Right" ToolTip="返回论文" Style="{StaticResource Icon}" Content="Close" Click="ReturnClick"/>
         <Button DockPanel.Dock="Right" Style="{StaticResource Action}" x:Name="Expand" Tag="Expand" Content="展开" Click="ExpandClick"/>
         <TextBlock Text="浏览器" FontWeight="Bold" FontSize="18" Margin="7,0"/>
        </DockPanel>
@@ -349,12 +345,12 @@
 
       <Border DockPanel.Dock="Top" Background="{DynamicResource Canvas}" Padding="14,6" BorderThickness="0,1" BorderBrush="{DynamicResource Line}">
        <StackPanel>
-        <DockPanel x:Name="QuickControls">
+        <WrapPanel x:Name="QuickControls">
          <TextBlock Text="快捷入口" Style="{StaticResource Caption}" Margin="0,0,8,0"/>
          <ComboBox Style="{StaticResource Dropdown}" x:Name="Providers" DisplayMemberPath="Value" SelectedValuePath="Key" SelectionChanged="ProviderChanged" Width="156" AutomationProperties.Name="浏览器快捷入口"/>
          <Button x:Name="OpenHomeButton" Content="打开首页" Click="OpenHomeClick" Style="{StaticResource Primary}" Margin="9,2"/>
-         <TextBlock HorizontalAlignment="Right" Style="{StaticResource Caption}" Text="{Binding OriginLabel,StringFormat=发起课题    {0}}"/>
-        </DockPanel>
+         <TextBlock HorizontalAlignment="Right" Style="{StaticResource Caption}" Text="{Binding OriginLabel,StringFormat=发起课题    {0}}" ToolTip="{Binding OriginLabel}" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+        </WrapPanel>
         <DockPanel Margin="0,2">
          <Button ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" Content="Back" ToolTip="后退" Click="GoBack"/>
          <Button ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" Content="Forward" ToolTip="前进" Click="GoForward"/>
@@ -465,7 +461,7 @@
          <TextBlock Text="可能已收藏，请核对两条记录" Foreground="{DynamicResource Warn}" Style="{StaticResource Field}"/>
          <TextBlock x:Name="Existing" TextWrapping="Wrap" Margin="0,6" FontWeight="Bold"/>
          <TextBlock Text="复用会保留原题录、笔记和附件。" Style="{StaticResource Caption}"/>
-         <WrapPanel Margin="0,8"><Button Content="定位并复用" Click="ReuseClick"/><Button Content="独立保留" Click="SeparateClick"/></WrapPanel>
+         <WrapPanel Margin="0,8"><Button x:Name="ReuseCitation" Content="定位并复用" Click="ReuseClick"/><Button x:Name="SeparateCitation" Content="独立保留" Click="SeparateClick"/></WrapPanel>
         </StackPanel>
        </StackPanel>
       </ScrollViewer>
@@ -561,22 +557,25 @@
       <DockPanel>
        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <Button Content="粘贴引文" Click="PasteCitations"/><Button Content="添加文件" Click="PickFiles" Tag="Add"/><Button Content="手动收录" Click="CollectClick"/>
-        <Button x:Name="BatchChooseProjects" Content="设置导入课题" Click="ChooseBatchProjects"/><TextBlock x:Name="BatchProjectSummary" Margin="12,0" FontWeight="Bold" TextWrapping="Wrap"/>
+        <Button x:Name="BatchChooseProjects" Content="批量设置课题" Click="ChooseBatchProjects"/><TextBlock x:Name="BatchProjectSummary" Margin="12,0" FontWeight="Bold" TextWrapping="Wrap"/>
        </WrapPanel>
        <StackPanel DockPanel.Dock="Bottom">
         <Separator Margin="0,8"/>
         <TextBlock TextWrapping="Wrap" Text="{Binding SelectedItem.Detail, ElementName=BatchList}" MaxHeight="80" Margin="0,4"/>
-        <WrapPanel HorizontalAlignment="Right"><Button Content="返回" Click="BackClick"/><Button Content="重试所选" Click="RetryItem"/><Button Content="核对信息与课题" Click="ReviseItem"/>
+        <WrapPanel HorizontalAlignment="Right"><Button Content="返回" Click="BackClick"/><Button Content="重试所选" Click="RetryItem"/><Button Content="编辑所选信息与课题" Click="ReviseItem"/>
          <Button Content="清空列表" Click="ClearBatch" ToolTip="只清除导入列表，保留已经收录的文献和源文件"/>
          <Button x:Name="StopImport" Content="停止" Click="StopBatch" Visibility="Collapsed"/><Button x:Name="ImportButton" Style="{StaticResource Primary}" Click="CommitBatch" Content="确认导入勾选项"/></WrapPanel>
        </StackPanel>
-       <ListBox x:Name="BatchList" AllowDrop="True" DragOver="DragFiles" Drop="DropFiles" AutomationProperties.Name="待导入文件">
+       <Grid DockPanel.Dock="Top" Background="{DynamicResource Canvas}" Height="34"><DockPanel Margin="10,0"><TextBlock DockPanel.Dock="Right" Width="64" Text="操作" Style="{StaticResource Caption}"/><TextBlock DockPanel.Dock="Right" x:Name="BatchStatusHeader" Width="105" Text="状态" Style="{StaticResource Caption}"/><TextBlock DockPanel.Dock="Right" x:Name="BatchProjectHeader" Width="214" Tag="190" Text="所属课题 / 标签" Style="{StaticResource Caption}"/><TextBlock Text="文献信息" Style="{StaticResource Caption}" Margin="25,0,0,0"/></DockPanel></Grid>
+        <ListBox x:Name="BatchList" SizeChanged="BatchSizeChanged" AllowDrop="True" DragOver="DragFiles" Drop="DropFiles" AutomationProperties.Name="待导入文件">
         <ListBox.ItemTemplate><DataTemplate>
          <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="0,10">
           <DockPanel>
-           <TextBlock DockPanel.Dock="Right" Width="116" Text="{Binding Status}" Foreground="{Binding Color}" FontWeight="SemiBold"/>
-           <CheckBox VerticalAlignment="Center" IsChecked="{Binding Include}" IsEnabled="{Binding Available}" AutomationProperties.Name="选择导入"/>
-           <StackPanel Margin="6,0,20,0"><TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" FontSize="15" FontWeight="Bold"/><TextBlock Text="{Binding Filename}" Style="{StaticResource Caption}" Margin="0,6,0,0"/><TextBlock Text="{Binding Info}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+           <Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="编辑" IsEnabled="{Binding CanEdit}" Click="ReviseItem" Margin="12,0,4,0"/>
+            <TextBlock DockPanel.Dock="Right" Width="{Binding Width,ElementName=BatchStatusHeader}" Text="{Binding Status}" TextWrapping="Wrap" Foreground="{Binding Color}" FontWeight="SemiBold"/>
+            <StackPanel DockPanel.Dock="Right" Width="{Binding Tag,ElementName=BatchProjectHeader}" Margin="12,0"><TextBlock Text="{Binding ProjectSummary}" TextWrapping="Wrap" ToolTip="{Binding ProjectSummary}" FontWeight="SemiBold"/><TextBlock Text="{Binding Tags}" Style="{StaticResource Caption}" TextWrapping="Wrap" ToolTip="{Binding Tags}" Margin="0,4,0,0"/></StackPanel>
+           <CheckBox VerticalAlignment="Center" IsChecked="{Binding Include,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" Checked="BatchChecked" Unchecked="BatchChecked" IsEnabled="{Binding Available}" AutomationProperties.Name="选择导入"/>
+           <StackPanel Margin="6,0,20,0"><TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextWrapping="Wrap" FontSize="15" FontWeight="Bold"/><TextBlock Text="{Binding Filename}" Style="{StaticResource Caption}" Margin="0,6,0,0"/><TextBlock Text="{Binding Info}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
           </DockPanel>
          </Border>
         </DataTemplate></ListBox.ItemTemplate>

@@ -14,7 +14,7 @@ public partial class MainWindow
         Navigate(0);SelectFilter("all");await ReloadCatalogAsync(original.Id);
         var direct=Visuals<Button>(ActiveLibraryActions).Where(x=>x.IsVisible).Select(x=>x.Content?.ToString()).ToArray();
         Verify(direct.Contains("导入文献") && direct.Contains("编辑文献信息") &&
-            !direct.Contains("导入引文") && !direct.Contains("恢复草稿") && !direct.Contains("整理课题和标签"),
+            !direct.Contains("手动收录") && !direct.Contains("导入引文") && !direct.Contains("恢复草稿") && !direct.Contains("整理课题和标签"),
             "Library toolbar is unified and single selection exposes edit information");
         await CaptureAsync("094-library");
 
@@ -52,8 +52,8 @@ public partial class MainWindow
         await CaptureAsync("094-import-preview");
         async Task SetBatchProjects()
         {
-            await UntilAsync(()=>OwnedWindows.OfType<LibraryDialog>().Any(x=>x.Title=="设置导入课题"));
-            var d=OwnedWindows.OfType<LibraryDialog>().Single(x=>x.Title=="设置导入课题");
+            await UntilAsync(()=>OwnedWindows.OfType<LibraryDialog>().Any(x=>x.Title=="批量设置课题"));
+            var d=OwnedWindows.OfType<LibraryDialog>().Single(x=>x.Title=="批量设置课题");
             await UntilAsync(()=>Visuals<CheckBox>(d.ProjectChecklist).Count()==vm.Projects.Length);
             var box=Visuals<CheckBox>(d.ProjectChecklist).Single(x=>x.DataContext is ProjectChoiceLine p && p.Id==b.Id);
             box.IsChecked=true;
@@ -63,17 +63,19 @@ public partial class MainWindow
         var choose=SetBatchProjects();
         BatchChooseProjects.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await choose;
-        Verify(batchProjectIds.ToHashSet().SetEquals([a.Id,b.Id]),"Batch destination picker accepts multiple projects");
+        Verify(batch.Single().Projects.ToHashSet().SetEquals([a.Id,b.Id]),"Batch destination picker appends a project to the checked row");
         BatchList.SelectedItem=batch.Single();
         ReviseItem(this,new());
         await UntilAsync(()=>pane==3);
-        Verify(!Reading.IsVisible && vm.CitationProjectIds.ToHashSet().SetEquals([a.Id,b.Id]) && SaveButton.Content.ToString()=="确认导入本项",
+        Verify(!Reading.IsVisible && vm.CitationProjectIds.ToHashSet().SetEquals([a.Id,b.Id]) && SaveButton.Content.ToString()=="保存到导入列表",
             "Review selected PDF exposes editable citation and default project choices");
         await ToggleProject(a.Id,false);
         vm.Title="094 核对后导入";vm.Authors="Sample Author";vm.Year="2026";vm.CitationTags="样例；待复现";
         Verify((await library.SearchAsync(vm.Title)).Length==0,"Editing a preview has not yet created a paper");
         await CaptureAsync("094-review-pdf");
         await SaveAsync();
+        Verify(pane==6 && batch.Single().Projects.SequenceEqual([b.Id]) && (await library.SearchAsync("094 核对后导入")).Length==0,"Per-item review returns to preview without an early insert");
+        await BatchWorkAsync(CommitFilesAsync);
         var imported=(await library.SearchAsync("094 核对后导入")).Single();
         Verify(imported.Fields.Authors=="Sample Author" && imported.Projects.SequenceEqual([b.Id]) && imported.AttachmentId!=null &&
             imported.Fields.Note.Contains("#样例") && File.Exists(Sample("B/paper.pdf")),
@@ -90,8 +92,8 @@ public partial class MainWindow
         var one=(await library.SearchAsync("094 引文甲")).Single();
         var two=(await library.SearchAsync("094 引文乙")).Single();
         Verify(one.AttachmentId==null && two.AttachmentId==null &&
-            one.Projects.ToHashSet().SetEquals([a.Id,b.Id]) && two.Projects.ToHashSet().SetEquals([a.Id,b.Id]),
-            "Batch import applies selected multiple projects to both citation-only papers");
+            one.Projects.SequenceEqual([a.Id]) && two.Projects.SequenceEqual([a.Id]),
+            "New citation rows inherit the entry scope without the previous batch overrides");
 
         Navigate(0);SelectFilter("all");await ReloadCatalogAsync(one.Id);
         Local.SelectedItems.Add(Local.Items.Cast<PaperLine>().Single(x=>x.Paper.Id==two.Id));
@@ -124,6 +126,7 @@ public partial class MainWindow
         BackClick(this,new());
         Verify((await library.GetAsync(imported.Id))!.Projects.SequenceEqual([b.Id]),"Cancelled edit did not change durable membership");
         SettingsClick(this,new());
+        await UntilAsync(()=>DraftButton.IsVisible);
         Verify(DraftButton.IsVisible,"Draft recovery remains in settings");
         await RestoreDraftAsync(draft);
         await UntilAsync(()=>pane==3);

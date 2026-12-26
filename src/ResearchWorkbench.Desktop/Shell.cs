@@ -11,7 +11,16 @@ public partial class MainWindow
     // 0 library, 1 reading, 2 lookup/browser, 3 citation, 4 tasks, 5 settings, 6 import
     private int toolParent,editParent;
     private bool singleDetail,singleNav,outlineHidden,configuring=true,notes;
-    private bool inspectorHidden,resumeBrowser;
+    private bool inspectorHidden,resumeBrowser,libraryBrowser;
+    private bool LibraryBrowserVisible=>pane==0 && libraryBrowser;
+    private bool BrowserContext=>pane==2 || LibraryBrowserVisible;
+    private void CloseLibraryBrowser()
+    {
+        libraryBrowser=false;vm.Reset();singleNav=false;singleDetail=ActualWidth<960;
+        if(inspectorHidden){inspectorHidden=false;SavePreferences();}
+        Layout();RefreshInspector();
+        if(LibraryPanel.IsVisible)Local.Focus();
+    }
     private readonly SemaphoreSlim preferenceGate=new(1);
     private double sidebar=216,detailWidth=336,webFraction=.44;
     private bool Animate=>Motion.IsChecked==true && SystemParameters.ClientAreaAnimation;
@@ -32,8 +41,7 @@ public partial class MainWindow
             CountLabel.Visibility=Show(width>=670);
             LibraryTitle.MaxWidth=width<610?90:176;
             NavToggle.Visibility=Show(ActualWidth<1280 || outlineHidden);
-            CompactDetails.Visibility=Show(!Inspector.IsVisible || ActualWidth<960);
-            CompactNotes.Visibility=Show(!InTrash && (!Inspector.IsVisible || ActualWidth<960));
+            CompactDetails.Visibility=Show(!LibraryBrowserVisible && (!Inspector.IsVisible || ActualWidth<960));
         };
         Reading.SizeChanged+=(_,e)=>{
             bool wrap=e.NewSize.Width<772;
@@ -100,12 +108,13 @@ public partial class MainWindow
     private void BackClick(object s,RoutedEventArgs e)
     {
         if(pane==3 && saving)return;
-        if(pane==3){Navigate(editParent);revising=null;}
+        if(pane==3){Navigate(editParent);revising=null;batchManual=false;}
+        else if(LibraryBrowserVisible){CloseLibraryBrowser();return;}
         else if(pane>=4)Navigate(toolParent);
         else if(singleDetail || singleNav){singleDetail=singleNav=false;Layout();}
         else if(pane==2 || vm.Origin!=null)ReturnClick(s,e);
         else if(pane==0)LibraryQuery="";
-        if(pane==0)vm.Reset();
+        if(pane==0 && !LibraryBrowserVisible)vm.Reset();
     }
     private void ViewReading(object s,RoutedEventArgs e)
     {
@@ -118,6 +127,7 @@ public partial class MainWindow
     private void ToggleNavigation(object s,RoutedEventArgs e)
     {
         if(pane==2 && vm.Current!=null)Navigate(1);
+        if(LibraryBrowserVisible && ActualWidth<960){vm.Message="关闭浏览器后可展开课题导航。";return;}
         if(ActualWidth<1280){singleNav=!singleNav;singleDetail=false;}
         else outlineHidden=!outlineHidden;
         Layout();
@@ -130,7 +140,7 @@ public partial class MainWindow
     private void RememberRightWidth()
     {
         if(!RightSplit.IsVisible || Body.ActualWidth<=0)return;
-        if(pane is 2 or 3)webFraction=RightWidth.ActualWidth/Body.ActualWidth;
+        if(BrowserContext || pane==3)webFraction=RightWidth.ActualWidth/Body.ActualWidth;
         else detailWidth=RightWidth.ActualWidth;
         SavePreferences();
     }
@@ -141,13 +151,14 @@ public partial class MainWindow
     private void ResetRightWidth(object s,MouseButtonEventArgs e)
     {
         e.Handled=true;
-        if(pane is 2 or 3)webFraction=.44;
+        if(BrowserContext || pane==3)webFraction=.44;
         else detailWidth=336;
         Layout();
         SavePreferences();
     }
     private void ToggleRight(object s,RoutedEventArgs e)
     {
+        if(LibraryBrowserVisible){CloseLibraryBrowser();return;}
         if(pane==2)
         {
             Navigate(vm.Current==null?0:1,true);
@@ -186,7 +197,7 @@ public partial class MainWindow
             if(e.IsRepeat){e.Handled=true;return;}
             switch(e.Key)
             {
-                case Key.L:
+                case Key.L when !InTrash:
                     ShowSide(s,e);AddressBox.Focus();AddressBox.SelectAll();break;
                 case Key.K:
                     LocalSearchClick(s,e);break;
@@ -237,6 +248,7 @@ public partial class MainWindow
         double center=LeftWidth.ActualWidth+MiddleWidth.ActualWidth/2;
         if(next>=4 && old<4 && !(old==3 && editParent==next))toolParent=old;
         if(next<2)expanded=false;
+        if(next is 1 or 2 && libraryBrowser){libraryBrowser=false;vm.Reset();}
         pane=next;
         singleDetail=singleNav=false;
         Layout();
@@ -263,15 +275,15 @@ public partial class MainWindow
     {
         if(StatusScope==null)return;
         double w=ActualWidth>0?ActualWidth:Width;
-        bool compact=w<960,side=pane is 2 or 3,tools=pane>=4;
-        bool left=pane<2 && (dragActive!=null || (compact?singleNav:w>=1280?!outlineHidden:singleNav));
+        bool compact=w<960,libraryWeb=LibraryBrowserVisible,side=pane is 2 or 3 || libraryWeb,tools=pane>=4;
+        bool left=pane<2 && (!libraryWeb || !compact) && (dragActive!=null || (compact?singleNav:w>=1280?!outlineHidden:singleNav));
         bool standaloneEdit=pane==3 && editParent is 0 or 5 or 6;
-        bool middle=!tools && (side?vm.Current!=null && !expanded && !compact && !standaloneEdit:!compact || !(singleNav || singleDetail));
-        bool detail=pane<2 && !resumeBrowser && (compact?singleDetail:!inspectorHidden);
+        bool middle=!tools && (libraryWeb?w>=780:side?vm.Current!=null && !expanded && !compact && !standaloneEdit:!compact || !(singleNav || singleDetail));
+        bool detail=pane<2 && !libraryWeb && !resumeBrowser && (compact?singleDetail:!inspectorHidden);
         RightToggle.Visibility=Show(pane<=2);
-        RightToggle.ToolTip=resumeBrowser?"恢复浏览器侧栏":detail || pane==2?"隐藏右侧栏":"显示右侧栏";
+        RightToggle.ToolTip=libraryWeb?"关闭浏览器，恢复文献详情":resumeBrowser?"恢复浏览器侧栏":detail || BrowserContext?"隐藏右侧栏":"显示右侧栏";
         RightToggle.RenderTransformOrigin=new Point(.5,.5);
-        RightToggle.RenderTransform=new ScaleTransform(detail || pane==2?1:-1,1);
+        RightToggle.RenderTransform=new ScaleTransform(detail || BrowserContext?1:-1,1);
         bool right=side || detail;
         Brand.Visibility=Show(w>=1110);
         Mode.Visibility=Show(w>=710);
@@ -279,9 +291,9 @@ public partial class MainWindow
         LibraryTab.Visibility=Show(w>=570 || pane==0 || pane==1);
         PdfTabsScroll.Visibility=Show(readingTabs.Count>0);
         OtherTab.Content=pane switch {2=>"浏览器",3=>EditorTitle.Text,4=>"任务中心",5=>"设置",6=>"导入文献",_=>""};
-        OtherTab.Visibility=Show((side || tools) && w>=680);
-        ReturnButton.Visibility=Show((vm.Origin?.Original!=null || side) && !tools && !standaloneEdit);
-        BrowseButton.Visibility=Show(!side && !tools && w>=600);
+        OtherTab.Visibility=Show((side && !libraryWeb || tools) && w>=680);
+        ReturnButton.Visibility=Show(!libraryWeb && (vm.Origin?.Original!=null || side) && !tools && !standaloneEdit);
+        BrowseButton.Visibility=Show(!InTrash && (!side || libraryWeb) && !tools && w>=600);
         JobsButton.Visibility=Show(w>=730 && pane!=4);
         CompactJobsButton.Visibility=Show(w<730 && pane!=4);
         Highlight(LibraryTab,pane==0,true);Highlight(OtherTab,true,true);
@@ -293,7 +305,10 @@ public partial class MainWindow
         Reading.Visibility=Show(middle && pane!=0);
         Inspector.Visibility=Show(detail);
         Side.Visibility=Show(side);
-        BrowserPane.Visibility=Show(pane==2);
+        BrowserPane.Visibility=Show(BrowserContext);
+        BrowserClose.ToolTip=libraryWeb?"关闭浏览器，恢复文献详情":"返回论文";
+        Expand.Visibility=Show(!libraryWeb);
+        InspectorTabs.Visibility=Show(pane==1);
         EditorPane.Visibility=Show(pane==3);
         EditorPane.MaxWidth=middle?double.PositiveInfinity:790;
         ToolsPane.Visibility=Show(tools);
@@ -310,13 +325,12 @@ public partial class MainWindow
         LeftWidth.MinWidth=left && middle?174:0;
         LeftWidth.MaxWidth=left && middle?Math.Clamp(w-775,174,294):double.PositiveInfinity;
         LeftWidth.Width=left?(middle?new(Math.Min(sidebar,LeftWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
-        MiddleWidth.MinWidth=middle && right?460:0;
+        MiddleWidth.MinWidth=middle && right?(libraryWeb?360:460):0;
         MiddleWidth.Width=middle || tools?new(1,GridUnitType.Star):new(0);
-        RightWidth.MinWidth=middle && right?(side?430:292):0;
-        RightWidth.MaxWidth=middle && !side?Math.Max(292,Math.Min(720,w-(left?LeftWidth.Width.Value:0)-480)):double.PositiveInfinity;
-        RightWidth.Width=right?(middle?new(side?Math.Clamp(w*webFraction,430,w-480):Math.Min(detailWidth,RightWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
-        CompactDetails.Visibility=Show(!Inspector.IsVisible || compact);
-        CompactNotes.Visibility=Show(!InTrash && (!Inspector.IsVisible || compact));
+        RightWidth.MinWidth=middle && right?(libraryWeb?360:side?430:292):0;
+        RightWidth.MaxWidth=middle && libraryWeb?Math.Max(360,w-(left?LeftWidth.Width.Value:0)-380):middle && !side?Math.Max(292,Math.Min(720,w-(left?LeftWidth.Width.Value:0)-480)):double.PositiveInfinity;
+        RightWidth.Width=right?(middle?new(libraryWeb?Math.Clamp(w*webFraction,360,RightWidth.MaxWidth):side?Math.Clamp(w*webFraction,430,w-480):Math.Min(detailWidth,RightWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
+        CompactDetails.Visibility=Show(!libraryWeb && (!Inspector.IsVisible || compact));
         UpdateSearchContext();
         if(pane==6)BatchHint();
         Expand.Content=expanded?"收起":"展开";

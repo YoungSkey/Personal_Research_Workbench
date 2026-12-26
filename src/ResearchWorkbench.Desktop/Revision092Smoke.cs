@@ -75,7 +75,7 @@ public partial class MainWindow
         Verify(InTrash && TrashActions.IsVisible && !ActiveLibraryActions.IsVisible &&
             LibraryRestore.IsVisible && LibraryPurge.IsVisible && LibraryRestore.IsEnabled && LibraryPurge.IsEnabled,
             "Trash shows only restore and permanent removal controls");
-        Verify(!FilterButton.IsVisible && !CompactNotes.IsVisible && !NoteTab.IsVisible && !InspectorBrowser.IsVisible &&
+        Verify(!FilterButton.IsVisible && !Notes.IsVisible && !NoteTab.IsVisible && !InspectorBrowser.IsVisible &&
             !ManageBar.IsVisible && !ExtraFile.IsVisible && !MainAction.IsVisible &&
             !ReadState.IsVisible && ReadStateView.IsVisible && DetailNote.Text=="0.9.2 只读测试",
             "Trash detail is read-only with no edit or collection controls");
@@ -94,7 +94,7 @@ public partial class MainWindow
         }
         App.ApplyAppearance(0);
         Width=800;Height=500;UpdateLayout();
-        Verify(TrashActions.IsVisible && !ActiveLibraryActions.IsVisible && !CompactNotes.IsVisible,
+        Verify(TrashActions.IsVisible && !ActiveLibraryActions.IsVisible && !Notes.IsVisible,
             "Narrow trash keeps only the two action types");
         ShowDetails(this,new());
         Verify(Details.IsVisible && !ManageBar.IsVisible && !ReadState.IsVisible && !MainAction.IsVisible,

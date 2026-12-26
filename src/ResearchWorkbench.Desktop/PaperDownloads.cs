@@ -36,7 +36,7 @@ public partial class MainWindow
     private async Task OfferBrowserPdfAsync(SiteBrowser browser,string host,DeliverFile receive)
     {
         if(exiting || protection!=null || loadingPreview || running.ContainsKey(BrowserTransfer) ||
-            pane!=2 || Browser!=browser || !browser.View.IsVisible || OwnedWindows.Count!=0)
+            !BrowserContext || Browser!=browser || !browser.View.IsVisible || OwnedWindows.Count!=0)
         {vm.Message="下载未开始，请先回到原站页面并完成当前操作。";return;}
         RequireReader();
         string address=browser.Address;
@@ -50,7 +50,7 @@ public partial class MainWindow
         if(dialog.ShowDialog()!=true){vm.Message="已取消下载。";return;}
         string? path=dialog.AlternateChosen?PickPdfPath():null;
         if(dialog.AlternateChosen && path==null){vm.Message="已取消下载。";return;}
-        if(exiting || pane!=2 || Browser!=browser || browser.Address!=address || protection!=null)
+        if(exiting || !BrowserContext || Browser!=browser || browser.Address!=address || protection!=null)
         {vm.Message="页面已改变，请重新确认下载。";return;}
         var intent=new Intent(Keys.New(),null,BrowserNavigation.Source(host),context,
             ReceivingProjectId:dialog.Choice.SelectedIndex==0?project?.Id:null);
@@ -86,7 +86,7 @@ public partial class MainWindow
         finally {running.Remove(BrowserTransfer);}
         if(exiting)return;
         vm.Message="PDF 已下载，等待核对归属。";
-        if(pane==2 && Browser==browser && vm.Origin?.ContextId==context && !loadingPreview)
+        if(BrowserContext && Browser==browser && vm.Origin?.ContextId==context && !loadingPreview)
         {
             ShowPending(job.Id);
             await ReviewPendingAsync(job);

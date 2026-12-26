@@ -5,7 +5,8 @@ namespace ResearchWorkbench.Desktop;
 public partial class MainWindow
 {
     private sealed record NoteContent(string Original,string Text,string State);
-    private sealed record CitationContent(Citation Fields,string Year,string? Project,string[]? Projects=null,string? Tags=null);
+    private sealed record CitationContent(Citation Fields,string Year,string? Project,string[]? Projects=null,string? Tags=null,
+        bool ImportPreview=false,string? PreviewId=null,bool PreviewPdf=false);
     private readonly Dictionary<string,LocalDraft> noteDrafts=[];
     private readonly Dictionary<string,LocalDraft> pendingCitations=[];
     private readonly SemaphoreSlim draftWriter=new(1);
@@ -29,7 +30,7 @@ public partial class MainWindow
         if(citationDraft==null || saving || pane!=3 || field is not ("Title" or "Authors" or "Year" or "Venue" or "Volume"
             or "Issue" or "Pages" or "Note" or "Doi" or "AbstractText" or "CitationProjectIds" or "CitationTags"))return;
         var fields=new Citation(vm.Title,vm.Authors,null,vm.Doi,vm.Note,vm.EditSource,vm.Venue,vm.Volume,vm.Issue,vm.Pages,vm.AbstractText);
-        var row=citationDraft=citationDraft with {Body=JsonSerializer.Serialize(new CitationContent(fields,vm.Year,vm.CitationProjectId,vm.CitationProjectIds,vm.CitationTags)),SavedAt=Timestamp()};
+        var row=citationDraft=citationDraft with {Body=JsonSerializer.Serialize(new CitationContent(fields,vm.Year,vm.CitationProjectId,vm.CitationProjectIds,vm.CitationTags,revising!=null || batchManual,revising?.QueueId,revising?.Pdf==true)),SavedAt=Timestamp()};
         pendingCitations[row.Id]=row;
         DraftStatus.Text="编辑中…";
         Run(async ()=>{
@@ -90,11 +91,11 @@ public partial class MainWindow
         }
     }
     private void RecoverDraft(object s,RoutedEventArgs e)=>Run(async ()=>{
-        if(InTrash || saving)return;
+        if(InTrash || saving || batchBusy)return;
         await PersistCitationsAsync();
         await RememberDraftsAsync();
         var available=await library.DraftsAsync();
-        if(pane==1)available=available.Where(x=>x.Kind=="Note" && x.PaperId==vm.Current?.Id).ToArray();
+        if(pane==1 || s==RecoverNoteDraft)available=available.Where(x=>x.Kind=="Note" && x.PaperId==vm.Current?.Id).ToArray();
         if(available.Length==0){vm.Message="当前没有未提交草稿。";return;}
         string Label(LocalDraft row)
         {
@@ -144,10 +145,8 @@ public partial class MainWindow
             edits[paper.Id]=(paper.Fields.Note,draft.Text,draft.State);
             NoteSnapshot(paper.Id,paper.Revision);
             await FlushNotesAsync();
-            Navigate(0);
-            SelectFilter("all");
-            await ReloadCatalogAsync(paper.Id);
-            ShowNotes(this,new());
+            if(pane==1 && vm.Current?.Id==paper.Id){await SyncChangesAsync(paper.Id);ShowNotes(this,new());}
+            else {Navigate(0);SelectFilter("all");await ReloadCatalogAsync(paper.Id);}
             vm.Message="笔记已恢复。";
         }
         else if(row.Kind=="Citation")
@@ -162,12 +161,22 @@ public partial class MainWindow
             }
             vm.Reset();
             vm.Scope=vm.Projects.FirstOrDefault(p=>p.Id==draft.Project);
+            if(draft.ImportPreview && paper==null)
+            {
+                if(batchBusy){vm.Message="请等待当前导入完成后恢复草稿。";return;}
+                // A recovered pre-import edit still belongs to the preview queue. Reattach a
+                // source only if its original preview (including its digest) is still in memory.
+                BatchClick(this,new());
+                revising=batch.FirstOrDefault(c=>c.CanEdit && c.QueueId==draft.PreviewId);
+                batchManual=revising==null;
+            }
             Edit(draft.Fields,conflict?null:paper?.Review,projectIds:draft.Projects??(!conflict && paper!=null?paper.Projects:draft.Project is {} id?[id]:[]));
             citationDraft=null;
             vm.Year=draft.Year;
             if(draft.Tags!=null)vm.CitationTags=draft.Tags;
             citationDraft=row;
-            DraftStatus.Text="已恢复草稿，请核对后保存。";
+            DraftStatus.Text=draft.ImportPreview && draft.PreviewPdf && revising==null?
+                "已恢复题录草稿。原文件不在当前预览列表；本项仅恢复题录，需重新核对全文。":"已恢复草稿，请核对后保存。";
         }
     }
 }

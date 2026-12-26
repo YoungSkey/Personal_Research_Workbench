@@ -51,12 +51,12 @@ public partial class MainWindow
     {
         RequireReader();
         var page=Browser;
-        if(pane!=2 || CurrentArxivAddress is not {} address)throw new WorkbenchException(Failure.PolicyDenied);
+        if(!BrowserContext || CurrentArxivAddress is not {} address)throw new WorkbenchException(Failure.PolicyDenied);
         var dialog=new AttachmentDialog(this,catalog,FindProject(vm.ProjectId),vm.Origin?.ContextId,null,
             "确认接收这一篇",address+"\n仅接收上方公开 PDF，不携带登录信息。请选择归属论文。");
         dialog.Title="保存 arXiv 公开 PDF";
         if(dialog.ShowDialog()!=true)return;
-        if(pane!=2 || page!=Browser || CurrentArxivAddress!=address)
+        if(!BrowserContext || page!=Browser || CurrentArxivAddress!=address)
         {
             vm.Message="网页已改变，请重新核对地址。未发起接收。";
             return;

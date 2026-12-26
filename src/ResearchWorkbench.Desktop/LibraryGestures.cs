@@ -196,16 +196,10 @@ public partial class MainWindow
     private async Task ImportDroppedAsync(string[] files,ProjectRef? target)
     {
         if(batchBusy || saving || files.Length==0 || InTrash)return;
-        if(batch.Any(c=>c.Available || c.Status is "待校对" or "疑似重复"))
-        {
-            Navigate(6);
-            vm.Message="请先处理导入预览中的条目，再拖入新文件。";
-            return;
-        }
+        if(batch.All(c=>c.Status is "已导入" or "已收录"))batch.Clear();
         bool direct=files.All(f=>Path.GetExtension(f).Equals(".pdf",StringComparison.OrdinalIgnoreCase));
         if(target!=null)SelectFilter("project",target);
         else SelectFilter("inbox");
-        batch.Clear();
         BatchClick(this,new());
         await BatchWorkAsync(token=>PreviewFilesAsync(files,token,direct));
         vm.Message="请核对导入预览中的信息和所属课题，再确认导入。";

@@ -18,7 +18,7 @@ public partial class MainWindow
         var p=Inspected;
         UpdateDirectActions();
         UpdateMarkPanel(p);
-        if(InTrash || p?.Deleted!=null)notes=false;
+        if(pane==0 || InTrash || p?.Deleted!=null)notes=false;
         Highlight(NoteTab,notes);Highlight(DetailTab,!notes);
         NoteTab.IsEnabled=p!=null && p.Deleted==null;
         Notes.Visibility=Show(p!=null && notes);
@@ -75,7 +75,8 @@ public partial class MainWindow
     private void SelectInspector(bool showNotes)
     {
         if(pane is 2 or 3 && vm.Current!=null)Navigate(1);
-        if(InTrash)showNotes=false;
+        if(LibraryBrowserVisible)return;
+        if(pane==0 || InTrash)showNotes=false;
         resumeBrowser=false;
         singleDetail=ActualWidth<960;
         if(!singleDetail && inspectorHidden){inspectorHidden=false;SavePreferences();}

@@ -116,7 +116,7 @@ public partial class MainWindow
         Width=980;
         await UntilAsync(()=>Grid.GetRow(ReaderTools)==1);
         await CaptureAsync("tools-compact");
-        Verify(ReaderTools.ActualWidth<=Reading.ActualWidth && PenTool.IsVisible && BookmarkTool.IsVisible && NotesTool.IsVisible,
+        Verify(ReaderTools.ActualWidth<=Reading.ActualWidth && PenTool.IsVisible && BookmarkTool.IsVisible && PdfFind.IsVisible,
             "Compact toolbar includes page and markup tools");
         Width=1440;
         await UntilAsync(()=>Grid.GetRow(ReaderTools)==0);

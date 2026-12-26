@@ -255,6 +255,7 @@ public partial class MainWindow : Window
     private void OpenClick(object s,RoutedEventArgs e)=>Run(async ()=>{vm.Capture(reader.Position);await OpenAsync(vm.Selected);});
     private async Task ReturnAsync()
     {
+        if(LibraryBrowserVisible){CloseLibraryBrowser();return;}
         var origin=vm.Origin;
         if(origin?.Original is PaperView original)
         {
@@ -270,9 +271,19 @@ public partial class MainWindow : Window
     private void SidePane(int index=0)=>Navigate(2+index);
     private void ShowSide(object s,RoutedEventArgs e)
     {
-        vm.Capture(reader.Position);
-        expanded=false;
-        SidePane();
+        if(InTrash){vm.Message="请返回文献库使用浏览器。";return;}
+        if(pane==0)
+        {
+            if(!libraryBrowser){vm.Reset();vm.Capture(reader.Position,true);}
+            libraryBrowser=true;expanded=false;resumeBrowser=false;singleNav=singleDetail=false;
+            Layout();
+        }
+        else
+        {
+            vm.Capture(reader.Position);
+            expanded=false;
+            SidePane();
+        }
         if(Browser!=null) Browser.View.Focus();
         else AddressBox.Focus();
     }
@@ -289,7 +300,7 @@ public partial class MainWindow : Window
     private void Edit(Citation fields,Review? update=null,Transfer? pending=null,string[]? projectIds=null)
     {
         if(saving){vm.Message="请等待当前文献保存完成。";return;}
-        vm.Capture(reader.Position);
+        vm.Capture(reader.Position,pane==0 || pane==6 && toolParent==0);
         editing=update;
         pendingForEdit=pending;
         editParent=pane;
@@ -297,31 +308,39 @@ public partial class MainWindow : Window
         citationDraft=null;
         vm.Edit(fields,pending==null?vm.ProjectId:FindProject(pending.ProjectId)?.Id,projectIds);
         ShowCitationProjects();
-        EditorTitle.Text=update!=null?"编辑文献信息":revising!=null?"核对导入文献":"收录与校对";
+        EditorTitle.Text=update!=null?"编辑文献信息":batchManual?"手动收录":revising!=null?"核对导入文献":"收录与校对";
         EditorFileSummary.Visibility=Show(revising!=null);
-        EditorFileSummary.Text=revising is {} candidate?$"来源：{candidate.Filename}    原题名：{candidate.Title}":"";
+        EditorFileSummary.Text=revising is {} candidate?$"来源：{candidate.Filename}    原题名：{candidate.OriginalTitle??candidate.Title}":"";
         BeginCitationDraft();
         IncludeSample.Visibility=Show(demo!=null && fields.Source==Site.Fixture && fields.Title==B);
         IncludeSample.IsChecked=false;
         IncludeChanged(this,new());
         if(update!=null){IncludeSample.Visibility=Visibility.Collapsed;SaveButton.Content="保存修改";vm.Message="修改基本信息与课题标签，保留附件、笔记及阅读进度。";}
-        else if(revising!=null){IncludeSample.Visibility=Visibility.Collapsed;SaveButton.Content="确认导入本项";}
+        else if(revising!=null || batchManual){IncludeSample.Visibility=Visibility.Collapsed;SaveButton.Content="保存到导入列表";vm.Message="只保存预览设置，确认导入后才正式收录。";}
         EditScroll.ScrollToTop();
         duplicate=null;
         Duplicate.Visibility=Visibility.Collapsed;
+        ReuseCitation.Content=revising!=null || batchManual?"复用并加入列表":"定位并复用";
+        SeparateCitation.Content=revising!=null || batchManual?"独立保留并加入列表":"独立保留";
         SidePane(1);
     }
     private void CollectClick(object s,RoutedEventArgs e)
     {
         if(InTrash || saving)return;
-        if(pane==2 && Provider==Site.Fixture && Browser!=null && (vm.Query==B || vm.Query==""))
+        if(pane==6)
+        {
+            if(batchBusy)return;
+            revising=null;batchManual=true;
+            Edit(new("",Source:Site.Local),projectIds:batchProjectIds);
+        }
+        else if(BrowserContext && Provider==Site.Fixture && Browser!=null && (vm.Query==B || vm.Query==""))
             Edit(library.ParseCitation(File.ReadAllText(Sample("citation.bib")),Site.Fixture));
-        else if(pane==2 && Browser is not null)
+        else if(BrowserContext && Browser is not null)
         {
             Edit(new("",Source:Site.Local));
             vm.Message="请填写或粘贴题名。也可以返回网页，选中题名后右键收录。";
         }
-        else Edit(new(pane==2?vm.Query:LibraryQuery.Trim(),Source:Site.Local),projectIds:pane==6?batchProjectIds:null);
+        else Edit(new(BrowserContext?vm.Query:LibraryQuery.Trim(),Source:Site.Local));
         TitleEdit.Focus();
     }
     private void CitationClick(object s,RoutedEventArgs e)=>BatchClick(s,e);
@@ -343,11 +362,11 @@ public partial class MainWindow : Window
         saving=true;
         SaveButton.IsEnabled=false;
         EditorPane.IsEnabled=false;
-        var capturedItem=revising;
-        var capturedProject=vm.CitationProjectId;
+        bool libraryCollection=editParent==0 && libraryBrowser;
         bool withPdf=IncludeSample.Visibility==Visibility.Visible && IncludeSample.IsChecked==true && vm.Title==B;
         try
         {
+            if(revising!=null || batchManual){await StageCitationAsync(reuse,separate);return;}
             if((reuse||separate) && comparison!=Draft) {duplicate=null;reuse=separate=false;}
             var result=await vm.SaveAsync(reuse?duplicate:null,separate,editing);
             if(result.PaperId!=null && result.Duplicate==null)await CompleteCitationAsync();
@@ -370,19 +389,13 @@ public partial class MainWindow : Window
             if(duplicate!=null)
             {
                 comparison=Draft;
-                _=Dispatcher.BeginInvoke(()=>EditScroll.ScrollToBottom());
-                var known=new[] {duplicate.Fields.Authors,duplicate.Fields.Year?.ToString(),duplicate.Fields.Doi}
-                    .Where(field=>!string.IsNullOrWhiteSpace(field)).ToArray();
-                Existing.Text="库内   "+duplicate.Title+"\n"+(known.Length==0?"现有记录仅含题名":string.Join(" · ",known))+
-                    "\n\n本次   "+vm.Title+"\n"+string.Join(" · ",new[]{vm.Authors,vm.Year,vm.Doi}.Where(v=>v!=""))+
-                    (duplicate.Fields.Year!=null && vm.Year!="" && vm.Year!=duplicate.Fields.Year.ToString()?"\n年份不一致，请核对版本。":"");
-                vm.Message="发现相似题录，尚未新增。请核对后决定。";
+                ShowDuplicateComparison();
             }
             else
             {
                 vm.Message=reuse?"已定位已有论文，原题录和笔记未修改。":"已保存题录，可继续补充全文。";
                 collected=(result.PaperId!,vm.Origin?.Original?.Id);
-                await ReloadCatalogAsync(result.PaperId);
+                await ReloadCatalogAsync(libraryCollection?SelectedPaper?.Id:result.PaperId);
                 if(editParent==4 && pendingForEdit is {} job)
                 {
                     pendingForEdit=null;
@@ -390,10 +403,11 @@ public partial class MainWindow : Window
                     vm.Message="题录已保存。请核对首页后再确认文件归属。";
                     await ReviewPendingAsync(job,result.PaperId);
                 }
-                else if(editParent==6 && capturedItem!=null)
+                else if(libraryCollection)
                 {
-                    await FinishRevisedAsync(capturedItem,result.PaperId!,capturedProject);
-                    Navigate(6);
+                    Navigate(0);
+                    if(withPdf && vm.Selected?.Id==result.PaperId && vm.Selected?.AttachmentId==null)
+                        await TransferAsync(library.OpenLink(new("https://sample.invalid/open"),Site.Fixture,client),Site.Fixture);
                 }
                 else if(editParent==0 || editParent==6)
                 {
@@ -415,6 +429,17 @@ public partial class MainWindow : Window
         }
         finally {saving=false;EditorPane.IsEnabled=true;SaveButton.IsEnabled=true;}
     }
+    private void ShowDuplicateComparison()
+    {
+        if(duplicate==null)return;
+        Duplicate.Visibility=Visibility.Visible;
+        _=Dispatcher.BeginInvoke(()=>EditScroll.ScrollToBottom());
+        var known=new[]{duplicate.Fields.Authors,duplicate.Fields.Year?.ToString(),duplicate.Fields.Doi}.Where(field=>!string.IsNullOrWhiteSpace(field)).ToArray();
+        Existing.Text="库内   "+duplicate.Title+"\n"+(known.Length==0?"现有记录仅含题名":string.Join(" · ",known))+"\n\n本次   "+vm.Title+"\n"+
+            string.Join(" · ",new[]{vm.Authors,vm.Year,vm.Doi}.Where(v=>v!=""))+
+            (duplicate.Fields.Year!=null && vm.Year!="" && vm.Year!=duplicate.Fields.Year.ToString()?"\n年份不一致，请核对版本。":"");
+        vm.Message="发现相似题录，尚未新增。请核对后决定。";
+    }
     private void SaveClick(object s,RoutedEventArgs e)=>Run(()=>SaveAsync());
     private void ReuseClick(object s,RoutedEventArgs e)=>Run(()=>SaveAsync(true));
     private void SeparateClick(object s,RoutedEventArgs e)=>Run(()=>SaveAsync(false,true));
@@ -427,6 +452,7 @@ public partial class MainWindow : Window
         if(reader.HasEditor){ShowEditingMark();return;}
         if(protection!=null){vm.Message="请等待资料保护操作完成，或先取消。";return;}
         if(batchBusy || saving || opening || closingTab || loadingPreview || movingPapers || pendingAnnotations>0 || searchActionBusy || localSearchOpening || clearingTasks){vm.Message="当前操作完成后即可退出。";return;}
+        if(!(demo!=null && Environment.GetCommandLineArgs().Contains("--smoke")) && batch.Any(c=>c.PaperId==null && c.CanEdit) && MessageBox.Show(this,"导入预览中还有未正式入库的文献。本次退出将清除预览列表，已保存的文献与源文件不受影响。是否退出？","尚有待导入项目",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
         if(running.Count>0 && MessageBox.Show(this,"取消未完成的接收并退出？已进入提交的任务将等待完成。","任务进行中",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
         exiting=true;
         try
