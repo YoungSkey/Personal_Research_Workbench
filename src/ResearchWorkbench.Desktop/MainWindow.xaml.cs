@@ -463,6 +463,7 @@ public partial class MainWindow : Window
             await RememberAsync();
             foreach(var browser in browsers.Values) await browser.StopAsync(false);
             CloseLocalSearch();
+            await ClosePresentationAsync();
             Reader.Dispose();
             Validator.Dispose();
             exit=true;

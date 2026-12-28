@@ -23,7 +23,14 @@ public partial class MainWindow
         NoteTab.IsEnabled=p!=null && p.Deleted==null;
         Notes.Visibility=Show(p!=null && notes);
         Details.Visibility=Show(p!=null && !notes);
-        EmptyDetail.Visibility=Show(p==null);
+        var ppt=SelectedTrashedPresentation;
+        TrashPptDetail.Visibility=Show(ppt!=null);
+        EmptyDetail.Visibility=Show(p==null && ppt==null);
+        if(ppt!=null)
+        {
+            TrashPptTitle.Text=ppt.Title;
+            TrashPptInfo.Text=$"原文件：{ppt.OriginalName}\n格式：{ppt.Format.ToUpperInvariant()}\n大小：{ppt.Bytes/1024d/1024:0.0} MiB\n删除时间：{TrashDate(ppt.DeletedAt)}";
+        }
         if(p==null){editorId=null;return;}
         syncing=true;
         try

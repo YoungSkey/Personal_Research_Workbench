@@ -15,6 +15,8 @@ public sealed partial class Library
         "FieldOrigin","Note","FileObject","Attachment","ReadingPosition","PaperRelation","MergeHistory"
     ];
     private static readonly string[] DataTables=[..OriginalTables,"Annotation","NoteAnnotation","Draft"];
+    private static readonly string[] PresentationTables=[..DataTables,"PresentationCategory","PresentationFile"];
+    private static string[] Tables(int schema)=>schema==3?OriginalTables:schema<6?DataTables:PresentationTables;
     private sealed record ObjectInfo(string Path,long Bytes,string Sha256);
     private sealed record Inventory(string Id,long Revision,int Trashed,Dictionary<string,long> Counts,ObjectInfo[] Files);
     private static void Check(bool valid,Failure code=Failure.IntegrityFailed)
@@ -105,7 +107,7 @@ public sealed partial class Library
         using var id=Sql(db,"SELECT LibraryId FROM LibraryInfo");
         var key=(string)id.ExecuteScalar()!;
         Check(Guid.TryParseExact(key,"D",out _));
-        var counts=(schema==3?OriginalTables:DataTables).ToDictionary(name=>name,name=>Number(db,$"SELECT count(*) FROM {name}"));
+        var counts=Tables(schema).ToDictionary(name=>name,name=>Number(db,$"SELECT count(*) FROM {name}"));
         var revision=Number(db,"SELECT DataRevision FROM LibraryInfo");
         var trash=checked((int)Number(db,"SELECT count(*) FROM Paper WHERE DeletedAt IS NOT NULL"));
         using var objects=Sql(db,"""
@@ -121,13 +123,30 @@ public sealed partial class Library
             CheckObject(item);
             files.Add(item);
         }
-        return new(key,revision,trash,counts,files.ToArray());
+        rows.Close();
+        if(schema>=6)
+        {
+            using var presentations=Sql(db,"SELECT Sha256,Format,Bytes FROM PresentationFile");
+            using var ppt=presentations.ExecuteReader();
+            while(ppt.Read())
+            {
+                var hash=ppt.GetString(0);
+                var format=ppt.GetString(1);
+                Check(format is "ppt" or "pptx");
+                var item=new ObjectInfo(PresentationRelative(hash,format),ppt.GetInt64(2),hash);
+                CheckObject(item);
+                files.Add(item);
+            }
+        }
+        return new(key,revision,trash,counts,files.OrderBy(f=>f.Path,StringComparer.Ordinal).ToArray());
     }
 
     private static void CheckObject(ObjectInfo entry)
     {
-        Check(ValidHash(entry.Sha256) && entry.Path==ObjectPath(entry.Sha256),Failure.UnsafePath);
-        Check(entry.Bytes is >0 and <=FileLimits.Bytes);
+        Check(ValidHash(entry.Sha256),Failure.UnsafePath);
+        bool ppt=entry.Path==PresentationRelative(entry.Sha256,"ppt") || entry.Path==PresentationRelative(entry.Sha256,"pptx");
+        Check(ppt || entry.Path==ObjectPath(entry.Sha256),Failure.UnsafePath);
+        Check(entry.Bytes>0 && entry.Bytes<=(ppt?PresentationLimit:FileLimits.Bytes));
     }
 
     private static void ProjectDatabase(SqliteConnection source,string output,bool rebuild,CancellationToken token,int schema=Version)
@@ -141,7 +160,7 @@ public sealed partial class Library
         var db=(SqliteConnection)target.Database.GetDbConnection();
         using var transaction=db.BeginTransaction();
         Execute(db,"PRAGMA defer_foreign_keys=ON",transaction);
-        foreach(string table in schema==3?OriginalTables:DataTables)
+        foreach(string table in Tables(schema))
         {
             token.ThrowIfCancellationRequested();
             string filter=table=="FileObject"?" WHERE EXISTS (SELECT 1 FROM Attachment WHERE FileObjectId=FileObject.Id)":"";

@@ -8,6 +8,20 @@ namespace ResearchWorkbench.Desktop;
 public partial class MainWindow
 {
     private PaperView[] catalog=[],trash=[];
+    private PresentationFileView[] trashedPresentations=[];
+    private DataTemplate? normalPaperTemplate;
+    private sealed record PresentationTrashLine(PresentationFileView File)
+    {
+        public string TrashType=>"PPT";
+        public string DisplayTitle=>File.Title;
+        public string TrashDetail=>$"{File.Format.ToUpperInvariant()} · {File.Bytes/1024d/1024:0.0} MiB · 删除于 {TrashDate(File.DeletedAt)}";
+    }
+    private static string TrashDate(long? at)=>at is long time?DateTimeOffset.FromUnixTimeMilliseconds(time).ToLocalTime().ToString("yyyy-MM-dd HH:mm"):"未知时间";
+    private PresentationFileView? SelectedTrashedPresentation=>InTrash?(Local.SelectedItem as PresentationTrashLine)?.File:null;
+    private void TrashTypeChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(!rendering && IsLoaded && InTrash){resultIndex=0;RenderLibrary();}
+    }
     private string filter="all";
     private string? tag,stateFilter;
     private enum LibrarySort { Default, Title, Newest, Oldest, Author }
@@ -31,6 +45,9 @@ public partial class MainWindow
     private sealed record PaperLine(PaperView Paper,string Project)
     {
         private readonly string[] tags=LabelsFor(Paper);
+        public string TrashType=>"文献";
+        public string DisplayTitle=>Paper.Title;
+        public string TrashDetail=>$"{Project} · 删除于 {TrashDate(Paper.Deleted)}";
         public string Labels=>tags.Length==0?"未添加":string.Join("  ·  ",tags);
         public string Tag=>tags.FirstOrDefault()??"";
         public string Mark=>Dot(Tag);
@@ -63,17 +80,19 @@ public partial class MainWindow
         await RefreshFoldersAsync();
         var all=await library.ListAsync(false);
         var deleted=filter=="trash"?await library.ListAsync(true):[];
+        var deletedPpt=filter=="trash"?await library.PresentationsAsync(true):[];
         if(seq!=generation)return;
         catalog=all;
         hits=null;
         trash=deleted;
+        trashedPresentations=deletedPpt;
         if(vm.Scope!=null && filter=="all" && !started)filter="project";
         RenderLibrary(select);
     }
     private void RenderLibrary(string? select=null)
     {
         var explicitSelection=select;
-        select??=SelectedPaper?.Id;
+        select??=SelectedPaper?.Id??SelectedTrashedPresentation?.Id;
         rendering=true;
         try
         {
@@ -133,21 +152,33 @@ public partial class MainWindow
             if(term=="" && order==LibrarySort.Default && demo!=null && filter is "all" or "project")
                 items=items.OrderByDescending(p=>p.Title==A);
             var visible=items.ToArray();
-            resultPages=Math.Max(1,(visible.Length+49)/50);
+            normalPaperTemplate??=Local.ItemTemplate;
+            bool inTrash=filter=="trash";
+            Local.ItemTemplate=inTrash?(DataTemplate)Local.FindResource("UnifiedTrashTemplate"):normalPaperTemplate;
+            PaperColumns.Visibility=Show(!inTrash);
+            Local.SelectionMode=inTrash?SelectionMode.Single:SelectionMode.Extended;
+            object[] combined=inTrash
+                ? visible.Where(_=>TrashTypeFilter.SelectedIndex!=2).Select(p=>(Row:(object)Row(p),Deleted:p.Deleted??0))
+                    .Concat(trashedPresentations.Where(_=>TrashTypeFilter.SelectedIndex!=1)
+                        .Select(p=>(Row:(object)new PresentationTrashLine(p),Deleted:p.DeletedAt??0)))
+                    .OrderByDescending(x=>x.Deleted).Select(x=>x.Row).ToArray()
+                : visible.Select(p=>(object)Row(p)).ToArray();
+            static string Id(object row)=>row switch{PaperLine p=>p.Paper.Id,PresentationTrashLine p=>p.File.Id,_=>""};
+            resultPages=Math.Max(1,(combined.Length+49)/50);
             if(explicitSelection!=null)
             {
-                int n=Array.FindIndex(visible,x=>x.Id==explicitSelection);
+                int n=Array.FindIndex(combined,x=>Id(x)==explicitSelection);
                 if(n>=0)resultIndex=n/50;
             }
             resultIndex=Math.Clamp(resultIndex,0,resultPages-1);
             PageControls.Visibility=Show(resultPages>1);
             ResultPage.Text=$"{resultIndex+1} / {resultPages}";
-            var rows=visible.Skip(resultIndex*50).Take(50).Select(Row).ToList();
+            var rows=combined.Skip(resultIndex*50).Take(50).ToArray();
             Local.ItemsSource=rows;
-            Local.SelectedItem=rows.FirstOrDefault(p=>p.Paper.Id==select)??rows.FirstOrDefault();
-            CountLabel.Text=visible.Length+" 篇";
-            EmptyLibrary.Visibility=Show(rows.Count==0);
-            EmptyMessage.Text=filter!="trash" && (term!="" || stateFilter!=null)?"没有匹配的文献":filter=="trash"?"回收站为空":"这里还没有文献";
+            Local.SelectedItem=rows.FirstOrDefault(p=>Id(p)==select)??rows.FirstOrDefault();
+            CountLabel.Text=combined.Length+(inTrash?" 项":" 篇");
+            EmptyLibrary.Visibility=Show(rows.Length==0);
+            EmptyMessage.Text=filter!="trash" && (term!="" || stateFilter!=null)?"没有匹配的文献":filter=="trash"?"此筛选下没有已删除资料":"这里还没有文献";
             FilterButton.Content=stateFilter==null?"筛选":StateLabels[Array.IndexOf(States,stateFilter)];
             bool refined=yearFilter!=null || fullFilter!=null || extraTag!=null;
             if(refined)FilterButton.Content="已筛选";
@@ -162,6 +193,8 @@ public partial class MainWindow
         if(choice=="trash" && LibraryBrowserVisible)CloseLibraryBrowser();
         if(!LibraryBrowserVisible)vm.Reset();vm.Scope=project;
         filter=choice;tag=label;stateFilter=null;
+        resultIndex=0;
+        if(choice=="trash"){rendering=true;try{TrashTypeFilter.SelectedIndex=0;}finally{rendering=false;}}
         ClearRefinements();
         singleNav=singleDetail=false;
         LibraryQuery="";
@@ -222,10 +255,11 @@ public partial class MainWindow
     private void LibraryKey(object s,KeyEventArgs e)
     {
         if(e.Key==Key.Enter){if(!e.IsRepeat)OpenLocal(s,e);e.Handled=true;}
-        if(e.Key==Key.Delete && SelectedPaper?.Deleted==null)Run(ChangeTrashAsync);
+        if(!InTrash && e.Key==Key.Delete && SelectedPaper?.Deleted==null)Run(ChangeTrashAsync);
     }
     private void OpenLocal(object s,RoutedEventArgs e)
     {
+        if(SelectedTrashedPresentation!=null){ShowDetails(s,e);return;}
         if(SelectedPaper is not {} p)return;
         if(p.Deleted!=null || p.AttachmentId==null){ShowDetails(s,e);return;}
         if(!ready){SettingsClick(s,e);return;}
@@ -252,6 +286,14 @@ public partial class MainWindow
     }
     private async Task ChangeTrashAsync()
     {
+        if(SelectedTrashedPresentation is {} ppt)
+        {
+            await library.TrashPresentationAsync(ppt.Id,false);
+            await ReloadCatalogAsync();
+            if(presentationWindow!=null)await presentationWindow.RefreshLibraryAsync();
+            vm.Message="PPT 已恢复到原分类。";
+            return;
+        }
         if(Inspected is not {} p)return;
         bool deleting=p.Deleted==null;
         if(deleting && reader.EditorPaperId==p.Id){ShowEditingMark();return;}
@@ -304,7 +346,16 @@ public partial class MainWindow
     private void ExportClick(object s,RoutedEventArgs e)=>Run(ExportSelectionAsync);
     private void TrashClick(object s,RoutedEventArgs e)=>Run(ChangeTrashAsync);
     private void PurgeClick(object s,RoutedEventArgs e)=>Run(async ()=>{
-        if(Inspected is {Deleted:not null} p)await PurgeSelectedAsync(p);
+        if(SelectedTrashedPresentation is {DeletedAt:long deletedAt} ppt)
+        {
+            if(MessageBox.Show(this,$"永久删除「{ppt.Title}」及其受管副本？此操作不可撤销，库外原文件不受影响。",
+                "永久删除 PPT",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            int pending=await library.PurgePresentationAsync(ppt.Id,deletedAt);
+            await ReloadCatalogAsync();
+            if(presentationWindow!=null)await presentationWindow.RefreshLibraryAsync();
+            vm.Message=pending==0?"已永久删除所选 PPT。":"PPT 条目已删除；受管副本待清理，可在任务中心重试。";
+        }
+        else if(Inspected is {Deleted:not null} p)await PurgeSelectedAsync(p);
     });
     private void CleanupClick(object s,RoutedEventArgs e)=>Run(async ()=>{
         if(pane!=4 || !TaskCleanup.IsEnabled)return;
@@ -322,8 +373,8 @@ public partial class MainWindow
         LibraryOrganize.Visibility=LibraryExport.Visibility=LibraryTrash.Visibility=Show(active);
         LibraryOrganize.Content=Local.SelectedItems.Count>1?"批量分类":"编辑文献信息";
         LibraryOrganize.IsEnabled=active && !inTrash;
-        LibraryRestore.IsEnabled=LibraryPurge.IsEnabled=inTrash && deleted;
-        PaperHeader.Text=inTrash?"题名与来源":"题名与来源    ·    拖入 PDF";
+        LibraryRestore.IsEnabled=LibraryPurge.IsEnabled=inTrash && (deleted || SelectedTrashedPresentation!=null);
+        PaperHeader.Text=inTrash?"资料类型、名称与删除时间":"题名与来源    ·    拖入 PDF";
         PaperHeader.ToolTip=inTrash?null:"拖入 PDF 后先核对信息与课题，再确认导入。拖动已入库论文到左侧课题可调整分类。";
         CompactDetails.Visibility=Show(!LibraryBrowserVisible && (!Inspector.IsVisible || ActualWidth<960));
         NoteTab.Visibility=InspectorBrowser.Visibility=Show(pane==1 && !inTrash);

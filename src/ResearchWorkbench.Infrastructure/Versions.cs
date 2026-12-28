@@ -177,7 +177,7 @@ public sealed partial class Library
                     db.Database.ExecuteSql($"DELETE FROM Cleanup WHERE FileObjectId={id}");
                     db.FileObject.Remove(file);
                 }
-                return pending;
+                return pending+RecoverPresentationPurges(db);
             },true);
         }
         finally{commit.Release();}

@@ -48,7 +48,7 @@ public record PdfData(string AttachmentId, byte[] Bytes);
 public record PdfCheck(int Pages, string Title);
 public delegate Task<PdfCheck> InspectPdf(PdfData data, CancellationToken token);
 public delegate Task DeliverFile(string stagingPath, CancellationToken token);
-public interface IWorkspace : ILibrary, ILibraryProtection, IReading
+public interface IWorkspace : ILibrary, ILibraryProtection, IReading, IPresentationLibrary
 {
     Task<ProjectRef[]> ProjectsAsync();
     Task<ProjectRef> CreateProjectAsync(string name,string? parentId=null,string description="",string color="#527CA8");

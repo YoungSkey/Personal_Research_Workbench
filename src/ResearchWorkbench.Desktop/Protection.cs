@@ -32,7 +32,7 @@ public partial class MainWindow
         return dialog.ShowDialog(this)==true?dialog.FolderName:null;
     }
     private static string Describe(BackupSummary report)=>
-        $"{report.Papers} 篇文献  ·  回收站 {report.Trashed} 篇  ·  {report.Attachments} 个附件（{report.Files} 份 PDF）\n"+
+        $"{report.Papers} 篇文献  ·  回收站 {report.Trashed} 篇  ·  {report.Attachments} 个附件（{report.Files-report.Presentations} 份 PDF）  ·  {report.Presentations} 份 PPT（含回收站）\n"+
         $"{report.Notes} 条笔记  ·  {report.Annotations} 条批注  ·  {report.Drafts} 份草稿  ·  {report.Positions} 个阅读位置  ·  资料版本 {report.Revision}";
 
     private void CancelProtection(object sender,RoutedEventArgs args)

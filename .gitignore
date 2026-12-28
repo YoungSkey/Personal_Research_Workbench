@@ -17,6 +17,8 @@
 !/src/ResearchWorkbench.Desktop/*.xaml
 !/src/ResearchWorkbench.Desktop/app.manifest
 !/src/ResearchWorkbench.Desktop/sites.json
+!/src/ResearchWorkbench.Desktop/PptBridge.py
+!/src/ResearchWorkbench.Desktop/PptWarmBridge.py
 
 # PDF 阅读器
 !/src/ResearchWorkbench.Desktop/Reader/

@@ -294,6 +294,7 @@ public partial class MainWindow
         OtherTab.Visibility=Show((side && !libraryWeb || tools) && w>=680);
         ReturnButton.Visibility=Show(!libraryWeb && (vm.Origin?.Original!=null || side) && !tools && !standaloneEdit);
         BrowseButton.Visibility=Show(!InTrash && (!side || libraryWeb) && !tools && w>=600);
+        PptButton.Content=w<650?"PPT":"PPT 演示";
         JobsButton.Visibility=Show(w>=730 && pane!=4);
         CompactJobsButton.Visibility=Show(w<730 && pane!=4);
         Highlight(LibraryTab,pane==0,true);Highlight(OtherTab,true,true);

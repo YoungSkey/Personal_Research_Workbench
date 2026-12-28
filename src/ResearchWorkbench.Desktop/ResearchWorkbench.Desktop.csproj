@@ -12,6 +12,8 @@
     <Content Include="$(TrialLicenses)/**/*" Link="Licenses/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="PptBridge.py" LogicalName="ResearchWorkbench.PptBridge.py" />
+    <EmbeddedResource Include="PptWarmBridge.py" LogicalName="ResearchWorkbench.PptWarmBridge.py" />
     <Content Include="../../node_modules/pdfjs-dist/web/pdf_viewer.css" Link="Reader/pdf_viewer.css" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Reader/**/*;Samples/**/*;sites.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../node_modules/pdfjs-dist/build/pdf.mjs;../../node_modules/pdfjs-dist/build/pdf.worker.mjs;../../node_modules/pdfjs-dist/LICENSE" Link="Reader/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

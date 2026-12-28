@@ -31,6 +31,7 @@
     <Button x:Name="LocalSearchButton" ContentTemplate="{StaticResource IconContent}" Content="Find" ToolTip="本地文献搜索 (Ctrl+K)" Click="LocalSearchClick" Style="{StaticResource Icon}"/>
      <Button x:Name="CompactJobsButton" ContentTemplate="{StaticResource IconContent}" Content="Tasks" ToolTip="任务中心" Click="JobsClick" Style="{StaticResource Icon}" Visibility="Collapsed"/>
      <Button x:Name="BrowseButton" Tag="Globe" Content="浏览器" Click="ShowSide" Style="{StaticResource Flat}"/>
+     <Button x:Name="PptButton" Content="PPT 演示" Click="OpenPresentationClick" Style="{StaticResource Flat}" ToolTip="管理并播放 PPT / PPTX"/>
     <Button x:Name="JobsButton" Tag="Tasks" Content="{Binding JobLabel}" Click="JobsClick" Style="{StaticResource Flat}"/>
     <Button x:Name="RightToggle" Style="{StaticResource Icon}" ToolTip="隐藏右侧栏" Click="ToggleRight">
      <Path Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M1,2 L19,2 L19,17 L1,17 Z M12,2 L12,17 M6,6 L9,9.5 L6,13"/>
@@ -126,13 +127,14 @@
  <Button x:Name="LibraryTrash" Content="移至回收站" Click="TrashClick"/>
     </WrapPanel>
     <WrapPanel x:Name="TrashActions" VerticalAlignment="Center" Visibility="Collapsed">
-     <Button x:Name="LibraryRestore" Content="恢复到原课题" Click="TrashClick" IsEnabled="False"/>
+     <ComboBox x:Name="TrashTypeFilter" Width="105" Margin="0,0,8,0" SelectedIndex="0" SelectionChanged="TrashTypeChanged" ToolTip="按资料类型筛选"><ComboBoxItem Content="全部"/><ComboBoxItem Content="文献"/><ComboBoxItem Content="PPT"/></ComboBox>
+     <Button x:Name="LibraryRestore" Content="恢复" Click="TrashClick" IsEnabled="False"/>
      <Button x:Name="LibraryPurge" Content="永久删除…" Click="PurgeClick" IsEnabled="False"/>
     </WrapPanel>
     </StackPanel>
     <Grid DockPanel.Dock="Top" Background="{DynamicResource Canvas}" Height="39">
      <TextBlock x:Name="PaperHeader" Text="题名与来源    ·    拖入 PDF" ToolTip="拖入 PDF 后先核对信息与课题，再确认导入。拖动已入库论文到左侧课题可调整分类。" Margin="24,0" Style="{StaticResource Caption}"/>
-     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <StackPanel x:Name="PaperColumns" Orientation="Horizontal" HorizontalAlignment="Right">
       <TextBlock Width="104" x:Name="TagHeader" Text="标签" Style="{StaticResource Caption}"/>
       <TextBlock Width="112" x:Name="FullHeader" Text="全文" Style="{StaticResource Caption}"/>
       <TextBlock Width="132" x:Name="StateHeader" Text="阅读状态" Style="{StaticResource Caption}"/>
@@ -144,6 +146,22 @@
      </WrapPanel>
     <Grid>
      <ListBox x:Name="Local" PreviewMouseLeftButtonDown="BeginPaperDrag" PreviewMouseMove="TryPaperDrag" PreviewMouseLeftButtonUp="EndPaperDrag" LostMouseCapture="LostPaperCapture" SelectionMode="Extended" SelectionChanged="LibrarySelection" MouseDoubleClick="OpenLocal" KeyDown="LibraryKey" AutomationProperties.Name="文献列表">
+      <ListBox.Resources>
+       <DataTemplate x:Key="UnifiedTrashTemplate">
+        <Border MinHeight="69" Padding="14,10" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+         <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Background="{DynamicResource Tint}" CornerRadius="4" Padding="8,4" VerticalAlignment="Top" Margin="0,0,12,0">
+           <TextBlock Text="{Binding TrashType}" FontWeight="SemiBold" Foreground="{DynamicResource Link}"/>
+          </Border>
+          <StackPanel Grid.Column="1">
+           <TextBlock Text="{Binding DisplayTitle}" TextWrapping="Wrap" FontWeight="SemiBold" ToolTip="{Binding DisplayTitle}" MaxHeight="46"/>
+           <TextBlock Text="{Binding TrashDetail}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ToolTip="{Binding TrashDetail}" Margin="0,5,0,0"/>
+          </StackPanel>
+         </Grid>
+        </Border>
+       </DataTemplate>
+      </ListBox.Resources>
       <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="Padding" Value="0"/></Style></ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate><DataTemplate>
        <Border MinHeight="67" Padding="0,6" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Margin="19,0,0,0">
@@ -277,6 +295,16 @@
         </StackPanel>
        </ScrollViewer>
       </DockPanel>
+      <ScrollViewer x:Name="TrashPptDetail" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Margin="23,20">
+       <StackPanel>
+        <TextBlock Text="PPT · 已移至回收站" Style="{StaticResource Caption}"/>
+        <TextBlock x:Name="TrashPptTitle" TextWrapping="Wrap" FontSize="20" FontWeight="Bold" Margin="0,12,0,10"/>
+        <TextBlock x:Name="TrashPptInfo" TextWrapping="Wrap" Margin="0,0,0,14"/>
+        <TextBlock Text="恢复后可在 PPT 演示窗口中继续使用。永久删除仅清除受管副本，不影响库外原件。" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+        <Button Content="恢复资料" Click="TrashClick" Margin="0,14,0,0"/>
+        <Button Content="永久删除…" Click="PurgeClick" Margin="0,8,0,0"/>
+       </StackPanel>
+      </ScrollViewer>
       <DockPanel x:Name="Notes" Margin="22,14">
        <DockPanel DockPanel.Dock="Top"><Button DockPanel.Dock="Right" Style="{StaticResource Action}" Content="保存" Click="SaveNoteClick"/><TextBlock Text="笔记与批注" FontSize="16" FontWeight="Bold"/></DockPanel>
        <WrapPanel DockPanel.Dock="Top" Margin="0,5,0,0">

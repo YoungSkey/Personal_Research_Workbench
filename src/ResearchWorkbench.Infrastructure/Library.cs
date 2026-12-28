@@ -41,7 +41,7 @@ public sealed partial class Library : IWorkspace
     private readonly SemaphoreSlim writer = new(1), readers = new(4);
     public Locations Paths { get; }
     public string LibraryId { get; private set; } = "";
-    internal const int Version = 5;
+    internal const int Version = 6;
 
     public static Task<Library> OpenAsync(Locations paths, bool allowUpgrade=true) => Task.Run(() =>
     {
@@ -143,6 +143,7 @@ public sealed partial class Library : IWorkspace
         }
         Directory.CreateDirectory(Inside("objects"));
         Directory.CreateDirectory(Inside("staging"));
+        RecoverPresentationPurges(db);
     }
 
     private async Task<T> RunAsync<T>(Func<Catalog, T> operation, bool write, CancellationToken token = default)

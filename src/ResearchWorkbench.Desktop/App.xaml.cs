@@ -20,6 +20,18 @@ public partial class App : System.Windows.Application
         bool sample = e.Args.Contains("--sample") || (trial && !e.Args.Contains("--personal"));
         if (!sample && e.Args.Contains("--smoke")) { Shutdown(2); return; }
         bool smoke = sample && e.Args.Contains("--smoke");
+        if(smoke && e.Args.Contains("--check-ppt-ui"))
+        {
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            ApplyAppearance(0);
+            Shutdown(await PresentationWindow.RunUiSmokeAsync());
+            return;
+        }
+        if(smoke && e.Args.Contains("--check-ppt-engine"))
+        {
+            Shutdown(await PresentationSmoke.RunAsync(e.Args));
+            return;
+        }
         string data = smoke ? Path.GetFullPath("artifacts/smoke") :
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResearchWorkbench");
         var paths = Locations.ForUser(data, sample);
@@ -70,6 +82,12 @@ public partial class App : System.Windows.Application
             var window = new MainWindow(library,audit,runtime,policy,client,demo);
             MainWindow = window;
             window.Closed += (_, _) => Shutdown();
+            if(smoke && e.Args.Contains("--check-097-trash"))
+            {
+                window.ShowActivated=false;window.ShowInTaskbar=false;
+                window.WindowStartupLocation=WindowStartupLocation.Manual;
+                window.Left=-16000;window.Top=-16000;
+            }
             window.Show();
             await window.StartAsync(smoke && e.Args.Contains("--reopen"));
             await window.ShowLibraryStatusAsync(rejected);

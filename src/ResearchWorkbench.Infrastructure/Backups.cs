@@ -85,7 +85,7 @@ public sealed partial class Library
             token.ThrowIfCancellationRequested();
             CheckObject(file);
             CopyChecked(source,file.Path,destination==null?null:Path.Combine(destination,file.Path),token,file);
-            progress?.Report(new(destination==null?"校验 PDF":"复制并校验 PDF",++done,files.Length));
+            progress?.Report(new(destination==null?"校验资料":"复制并校验资料",++done,files.Length));
         }
         token.ThrowIfCancellationRequested();
     }
@@ -111,7 +111,8 @@ public sealed partial class Library
         new(root,data.Id,data.Revision,when,checked((int)data.Counts["Paper"])-data.Trashed,data.Trashed,
             checked((int)data.Counts["Attachment"]),data.Files.Length,data.Files.Sum(f=>f.Bytes),
             checked((int)data.Counts["Note"]),checked((int)data.Counts["ReadingPosition"]),
-            checked((int)data.Counts.GetValueOrDefault("Annotation")),checked((int)data.Counts.GetValueOrDefault("Draft")));
+            checked((int)data.Counts.GetValueOrDefault("Annotation")),checked((int)data.Counts.GetValueOrDefault("Draft")),
+            checked((int)data.Counts.GetValueOrDefault("PresentationFile")));
 
     private static T Guard<T>(Func<T> action)
     {
@@ -187,7 +188,7 @@ public sealed partial class Library
     {
         var m=ReadRecord<Manifest>(CheckedFile(root,"manifest.json"));
         Check(m.Format<=1 && m.Schema<=Version,Failure.SchemaTooNew);
-        Check(m.Format==1 && m.Schema is 3 or 4 or Version && m.Database.Path=="library.db" && m.Database.Bytes>0);
+        Check(m.Format==1 && m.Schema is 3 or 4 or 5 or Version && m.Database.Path=="library.db" && m.Database.Bytes>0);
         Check(System.Version.TryParse(m.ApplicationVersion,out _) && m.CreatedAt!=default);
         if(restore!=null)Check(m.Sample==Paths.Sample,Failure.LibraryModeMismatch);
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -216,8 +217,7 @@ public sealed partial class Library
                 Directory.CreateDirectory(Path.Combine(restore,"objects"));
                 Directory.CreateDirectory(Path.Combine(restore,"staging"));
                 using var rebuilt=Connect(Path.Combine(restore,"library.db"),true);
-                if(m.Schema==3)
-                    foreach(var name in DataTables.Except(OriginalTables))data.Counts.Add(name,0);
+                foreach(var name in Tables(Version).Except(Tables(m.Schema)))data.Counts.Add(name,0);
                 SameInventory(data,InspectDatabase(rebuilt,false));
                 CheckFiles(restore,data.Files,null,progress,token);
             }

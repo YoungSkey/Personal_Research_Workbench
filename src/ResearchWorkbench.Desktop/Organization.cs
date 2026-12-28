@@ -110,7 +110,7 @@ public partial class MainWindow
         vm.Message="已删除课题，无其他归属的文献可在未分类文献查看。";
     }
 
-    private PaperView[] Selection()=>pane==0?Local.SelectedItems.Cast<PaperLine>().Select(row=>row.Paper).ToArray():
+    private PaperView[] Selection()=>pane==0?Local.SelectedItems.OfType<PaperLine>().Select(row=>row.Paper).ToArray():
         Inspected is {} p?[p]:[];
 
     private void DocumentInfoClick(object sender,RoutedEventArgs e)
