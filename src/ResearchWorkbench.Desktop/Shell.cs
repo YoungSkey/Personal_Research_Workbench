@@ -22,7 +22,7 @@ public partial class MainWindow
         if(LibraryPanel.IsVisible)Local.Focus();
     }
     private readonly SemaphoreSlim preferenceGate=new(1);
-    private double sidebar=216,detailWidth=336,webFraction=.44;
+    private double sidebar=238,detailWidth=320,webFraction=.44;
     private bool Animate=>Motion.IsChecked==true && SystemParameters.ClientAreaAnimation;
     private string Preferences=>Path.Combine(library.Paths.Home,"appearance.txt");
     private static Visibility Show(bool yes)=>yes?Visibility.Visible:Visibility.Collapsed;
@@ -81,9 +81,14 @@ public partial class MainWindow
     {
         if(configuring)return;
         App.ApplyAppearance(Appearance.SelectedIndex);
+        _=reader.SetAppearanceAsync(App.IsDark,Motion.IsChecked!=true);
         SavePreferences();
     }
-    private void MotionChanged(object s,RoutedEventArgs e)=>SavePreferences();
+    private void MotionChanged(object s,RoutedEventArgs e)
+    {
+        _=reader.SetAppearanceAsync(App.IsDark,Motion.IsChecked!=true);
+        SavePreferences();
+    }
     private void UpdateShortcuts()
     {
         DemoShortcut.Visibility=Show(demo!=null);
@@ -100,7 +105,7 @@ public partial class MainWindow
     {
         bool max=WindowState==WindowState.Maximized;
         Maximize.Content=max?"Restore":"Maximize";
-        Root.Margin=new Thickness(max?8:0);
+        Root.Margin=new Thickness(max?8:12);
     }
     private void CloseClick(object s,RoutedEventArgs e)=>Close();
     private void SettingsClick(object s,RoutedEventArgs e)=>Navigate(5);
@@ -152,7 +157,7 @@ public partial class MainWindow
     {
         e.Handled=true;
         if(BrowserContext || pane==3)webFraction=.44;
-        else detailWidth=336;
+        else detailWidth=320;
         Layout();
         SavePreferences();
     }

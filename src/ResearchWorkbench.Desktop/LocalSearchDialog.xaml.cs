@@ -18,6 +18,7 @@ public partial class LocalSearchDialog : Window
         this.library=library;
         this.requested=requested;
         InitializeComponent();
+        WindowCorners.Attach(this);
         MaxWidth=SystemParameters.WorkArea.Width;
         MaxHeight=SystemParameters.WorkArea.Height;
         SearchInput.Text=term;

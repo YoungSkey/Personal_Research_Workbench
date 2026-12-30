@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         this.runtime=runtime;
         vm=new(library);
         InitializeComponent();
+        WindowCorners.Attach(this);
         DataContext=vm;
         Width=Math.Min(Width,SystemParameters.WorkArea.Width);
         Height=Math.Min(Height,SystemParameters.WorkArea.Height);
@@ -118,6 +119,8 @@ public partial class MainWindow : Window
             return;
         }
         ready=true;
+        await reader.SetAppearanceAsync(App.IsDark,Motion.IsChecked!=true);
+        await validator.SetAppearanceAsync(App.IsDark,Motion.IsChecked!=true);
         await library.RecoverAsync(validator.InspectAsync,default);
         if(demo!=null && (!File.Exists(Path.Combine(library.Paths.Library,".restored")) ||
             catalog.Any(p=>p.Title==A && p.AttachmentId!=null)))

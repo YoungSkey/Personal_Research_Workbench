@@ -6,6 +6,7 @@ public partial class LibraryDialog : Window
     public LibraryDialog(Window owner,string title,string description,string action="保存",string? alternate=null)
     {
         InitializeComponent();
+        WindowCorners.Attach(this);
         Owner=owner;
         Title=title;
         Hint.Text=description;

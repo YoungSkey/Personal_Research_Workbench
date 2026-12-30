@@ -117,10 +117,20 @@ public partial class MainWindow
         e.Handled=true;
         e.Effects=!batchBusy && (e.AllowedEffects & DragDropEffects.Copy)!=0 && e.Data.GetDataPresent(DataFormats.FileDrop,false)
             ?DragDropEffects.Copy:DragDropEffects.None;
+        SetImportDropZoneState(true,e.Effects==DragDropEffects.Copy);
+        UpdatePdfDragVisual(e,e.Effects==DragDropEffects.Copy,"松开后进入导入预览");
+    }
+    private void DragFilesEnter(object sender,DragEventArgs e)=>DragFiles(sender,e);
+    private void DragFilesLeave(object sender,DragEventArgs e)
+    {
+        SetImportDropZoneState(false,true);
+        HidePdfDragVisual();
     }
     private void DropFiles(object sender,DragEventArgs e)
     {
         DragFiles(sender,e);
+        SetImportDropZoneState(false,true);
+        HidePdfDragVisual();
         if(e.Effects==DragDropEffects.Copy)Run(()=>PreviewDropAsync(e.Data));
     }
     private Task PreviewDropAsync(IDataObject data)

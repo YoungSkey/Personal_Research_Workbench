@@ -10,6 +10,7 @@ namespace ResearchWorkbench.Desktop;
 
 public partial class App : System.Windows.Application
 {
+    public static bool IsDark {get; private set;}
     private IWorkspace? library;
     private ApprovedFetch? client;
     private IAudit? audit;
@@ -119,18 +120,21 @@ public partial class App : System.Windows.Application
         var resources=Current.Resources;
         bool dark=choice==1 || (choice==2 && Microsoft.Win32.Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0);
+        IsDark=dark;
 #pragma warning disable WPF0001
         Current.ThemeMode=dark?System.Windows.ThemeMode.Dark:System.Windows.ThemeMode.Light;
 #pragma warning restore WPF0001
         foreach(var (key,light,night) in new[]{
-            ("Surface","#FFFFFF","#202932"),("Canvas","#F5F7FA","#19212B"),("Top","#EEF3FA","#151E28"),
-            ("Tint","#E5F0FF","#233F60"),("Ink","#172B3A","#EDF3FA"),("Accent","#155BA4","#1764A9"),
-            ("Link","#155BA4","#97C7FF"),("Muted","#5D7188","#B4C4D8"),("Line","#DEE5EE","#374556"),
-            ("Rule","#E9EEF4","#303D4D"),("Good","#10755C","#80D9BE"),("Warn","#A36211","#F0C479"),
-            ("Danger","#C84640","#FF9087")})
+            ("Surface","#FFFFFF","#111A2B"),("Canvas","#F5F7FC","#19243A"),("Top","#EEF4FF","#101A2C"),
+            ("Tint","#EAF0FF","#2B405F"),("PanelSoft","#F5F7FC","#19243A"),("Selection","#EAF0FF","#2B405F"),
+            ("Glass","#E6F4F8FF","#E6152034"),("GlassBorder","#B8C8E6","#465673"),
+            ("Ink","#18233D","#F5F8FF"),("Accent","#386AF4","#9BB8FF"),
+            ("Link","#2955D9","#9BB8FF"),("Muted","#53627A","#B0BDD2"),("Line","#D4DCEA","#465673"),
+            ("Rule","#E6EAF2","#33415B"),("Good","#087961","#66DFC1"),("Warn","#915511","#FFCE83"),
+            ("Danger","#B53048","#FF95A4")})
             resources[key]=SystemParameters.HighContrast?key switch
             {
-                "Top" or "Canvas" or "Surface" or "Tint"=>SystemColors.WindowBrush,
+                "Top" or "Canvas" or "Surface" or "Tint" or "PanelSoft" or "Selection" or "Glass" or "GlassBorder"=>SystemColors.WindowBrush,
                 "Accent"=>SystemColors.HighlightBrush,
                 _=>SystemColors.WindowTextBrush
             }:new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark?night:light));

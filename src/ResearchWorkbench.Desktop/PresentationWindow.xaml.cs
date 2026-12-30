@@ -43,6 +43,7 @@ public partial class PresentationWindow : Window
     {
         this.library=library;this.clockPreferences=clockPreferences;
         InitializeComponent();
+        WindowCorners.Attach(this);
         Loaded+=async (_,_)=>await WorkAsync(async ()=>
         {
             DisplayBox.ItemsSource=PresentationDisplays.List();
@@ -126,6 +127,19 @@ public partial class PresentationWindow : Window
             main.Activate();
         }
     }
+    private void MinimizeClick(object sender,RoutedEventArgs e)=>SystemCommands.MinimizeWindow(this);
+    private void MaximizeClick(object sender,RoutedEventArgs e)
+    {
+        if(WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    private void CloseClick(object sender,RoutedEventArgs e)=>Close();
+    private void WindowStateChanged(object? sender,EventArgs e)
+    {
+        bool maximized=WindowState==WindowState.Maximized;
+        PresentationMaximize.Content=maximized?"Restore":"Maximize";
+        WindowCorners.SetRounded(this,!maximized);
+    }
     private void FileChanged(object sender,SelectionChangedEventArgs e)
     {
         if(!initialized)return;
@@ -195,6 +209,7 @@ public partial class PresentationWindow : Window
     private string? AskName()
     {
         var dialog=new Window{Title="新建 PPT 分类",Owner=this,Width=390,Height=170,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        WindowCorners.Attach(dialog);
         var panel=new StackPanel{Margin=new Thickness(18)};
         panel.Children.Add(new TextBlock{Text="分类名称"});
         var input=new TextBox{Margin=new Thickness(0,8,0,8),MaxLength=120};
@@ -467,6 +482,7 @@ internal sealed class AudienceWindow : Window
     internal AudienceWindow(string title,PresentationDisplays.Display? preferred)
     {
         this.preferred=preferred;
+        WindowCorners.Attach(this);
         Title=title+" · 放映";Width=1000;Height=650;MinWidth=500;MinHeight=350;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Brushes.Black;
         var bar=new Border{Child=toolbar};
@@ -491,7 +507,17 @@ internal sealed class AudienceWindow : Window
     }
     private void Add(string text,Func<Task> action)
     {
-        var button=new Button{Content=text,Margin=new Thickness(3,0,3,0)};
+        string? tag=text switch
+        {
+            "上一效果"=>"Previous",
+            "下一效果"=>"Next",
+            "黑屏 / 恢复"=>"Black",
+            "激光笔"=>"Presentation",
+            "全屏 (F11)"=>"Expand",
+            "结束 (Esc)"=>"Stop",
+            _=>null
+        };
+        var button=new Button{Content=text,Tag=tag,Style=(Style)System.Windows.Application.Current.FindResource("PptButton"),Margin=new Thickness(3,0,3,0)};
         button.Click+=async (_,_)=>await action();toolbar.Children.Add(button);
     }
     internal void SetStatus(string status)=>position.Text=status;
@@ -499,7 +525,7 @@ internal sealed class AudienceWindow : Window
     {
         if(full)
         {
-            full=false;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;
+            full=false;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowCorners.SetRounded(this,true);
             Left=original.Left;Top=original.Top;Width=original.Width;Height=original.Height;toolbar.Visibility=Visibility.Visible;
         }
         else
@@ -513,6 +539,7 @@ internal sealed class AudienceWindow : Window
         if(full)return;
         original=new Rect(Left,Top,ActualWidth,ActualHeight);
         full=true;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;toolbar.Visibility=Visibility.Collapsed;
+        WindowCorners.SetRounded(this,false);
         PresentationDisplays.Place(new WindowInteropHelper(this).Handle,screen);
     }
     internal void SetLaser(bool enabled)

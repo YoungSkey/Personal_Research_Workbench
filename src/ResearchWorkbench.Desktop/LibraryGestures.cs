@@ -21,7 +21,11 @@ public partial class MainWindow
         item?.SetResourceReference(BackgroundProperty,"Tint");
         item?.SetResourceReference(BorderBrushProperty,"Link");
     }
-    private void LeaveProject(object sender,DragEventArgs e)=>SetDropHighlight(null);
+    private void LeaveProject(object sender,DragEventArgs e)
+    {
+        SetDropHighlight(null);
+        HidePdfDragVisual();
+    }
     private PaperDrag? dragCandidate,dragActive;
 
     private void BeginPaperDrag(object s,MouseButtonEventArgs e)
@@ -78,8 +82,10 @@ public partial class MainWindow
         else TrashNav.ClearValue(BorderBrushProperty);
         bool add=dragActive.Source==null || Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         Local.Cursor=overTrash?Cursors.Hand:target==null?Cursors.SizeAll:add?Cursors.Cross:Cursors.Hand;
-        vm.Message=$"{dragActive.Papers.Length} 篇 · "+(overTrash?"松开后确认移至回收站":
-            target==null?"拖至课题或回收站 · Esc 取消":(add?"添加至":"移动至")+target.Path);
+        string status=overTrash?"松开后确认移至回收站":
+            target==null?"拖至课题或回收站 · Esc 取消":(add?"添加至":"移动至")+target.Path;
+        vm.Message=$"{dragActive.Papers.Length} 篇 · "+status;
+        ShowPaperDragVisual(position,dragActive.Papers.Length,status);
     }
     private void EndPaperDrag(object s,MouseButtonEventArgs e)
     {
@@ -120,6 +126,7 @@ public partial class MainWindow
         Local.ClearValue(CursorProperty);
         TrashNav.ClearValue(BorderBrushProperty);
         SetDropHighlight(null);
+        HidePaperDragVisual();
         Layout();
         vm.Message="已取消拖动。";
     }
@@ -163,11 +170,14 @@ public partial class MainWindow
         if(sender==Projects && project==null)return;
         if((project!=null || filter!="trash") && e.AllowedEffects.HasFlag(DragDropEffects.Copy) && e.Data.GetDataPresent(DataFormats.FileDrop,false))
             e.Effects=DragDropEffects.Copy;
+        if(e.Data.GetDataPresent(DataFormats.FileDrop,false))
+            UpdatePdfDragVisual(e,e.Effects==DragDropEffects.Copy,project==null?"拖入后进入导入预览":"拖入课题后进入导入预览");
     }
     private void LibraryDrop(object sender,DragEventArgs e)
     {
         SetDropHighlight(null);
         LibraryDragOver(sender,e);
+        HidePdfDragVisual();
         if(e.Effects==DragDropEffects.None)return;
         var target=sender==Projects?DropProject(e):filter=="project"?vm.Scope:null;
         if(e.Data.GetData(DataFormats.FileDrop,false) is string[] files)

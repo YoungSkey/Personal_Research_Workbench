@@ -26,6 +26,14 @@ internal sealed class PdfBridge(WebView2 view, string profile)
     public event Action<string>? ToolChanged;
     public Func<string,string?>? PaperForAttachment {get;set;}
     public event Action<MarkInput,Annotation?,Action<bool,string?>>? EditorSaved;
+    public Task SetAppearanceAsync(bool dark,bool reducedMotion)
+    {
+        if(view.CoreWebView2==null)return Task.CompletedTask;
+        string theme=dark?"dark":"light";
+        string motion=reducedMotion?"true":"false";
+        return view.Dispatcher.InvokeAsync(()=>view.CoreWebView2.ExecuteScriptAsync(
+            $"document.documentElement.dataset.theme='{theme}';document.documentElement.dataset.reducedMotion='{motion}';")).Task.Unwrap();
+    }
     private sealed record MarkDraft(string Request,MarkInput Input,Annotation? Existing)
     {
         public bool Saving {get;set;}

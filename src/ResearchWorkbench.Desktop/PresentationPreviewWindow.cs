@@ -22,9 +22,14 @@ internal sealed class PresentationPreviewWindow : Window
     internal int StartPage {get;private set;}
     internal PresentationPreviewWindow(string title,string path)
     {
+        WindowCorners.Attach(this);
+        play.Tag="Presentation";
+        play.Style=(Style)System.Windows.Application.Current.FindResource("PptPrimaryButton");
+        more.Tag="Add";
+        more.Style=(Style)System.Windows.Application.Current.FindResource("PptButton");
         Title=title+" · 静态预览";Width=970;Height=690;MinWidth=620;MinHeight=480;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
-        var layout=new DockPanel{Margin=new Thickness(12)};
+        var layout=new DockPanel{Margin=new Thickness(16),Background=(Brush)System.Windows.Application.Current.FindResource("Canvas")};
         var bottom=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,0)};
         bottom.Children.Add(play);bottom.Children.Add(more);bottom.Children.Add(status);
         DockPanel.SetDock(bottom,Dock.Bottom);layout.Children.Add(bottom);
@@ -32,7 +37,15 @@ internal sealed class PresentationPreviewWindow : Window
         var right=new DockPanel{Margin=new Thickness(12,0,0,0)};
         var remarks=new ScrollViewer{Content=notes,MaxHeight=125,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         DockPanel.SetDock(remarks,Dock.Bottom);right.Children.Add(remarks);
-        right.Children.Add(new Border{Background=Brushes.Black,Child=image});
+        right.Children.Add(new Border
+        {
+            Background=(Brush)System.Windows.Application.Current.FindResource("Canvas"),
+            BorderBrush=(Brush)System.Windows.Application.Current.FindResource("Line"),
+            BorderThickness=new Thickness(1),
+            CornerRadius=new CornerRadius(16),
+            Padding=new Thickness(12),
+            Child=image
+        });
         layout.Children.Add(right);Content=layout;
         play.Click+=async (_,_)=>{if(thumbnails.SelectedItem is ListBoxItem {Tag:int page}){StartPage=page;await FinishAsync();}};
         more.Click+=async (_,_)=>await PopulateAsync();

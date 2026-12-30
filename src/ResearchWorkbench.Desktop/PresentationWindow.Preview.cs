@@ -46,6 +46,7 @@ public partial class PresentationWindow
         StaticPreview.Source=null;StaticNotes.Text="";
         PreviewPlaceholder.Text="点击加载静态预览";
         PreviewPlaceholder.Visibility=Visibility.Visible;
+        PreviewPlaceholderIcon.Visibility=Visibility.Visible;
         PreviewStatus.Text="静态预览不播放动画。";
     }
     private void SignalPreview()
@@ -110,6 +111,7 @@ public partial class PresentationWindow
         if(PreviewPages.SelectedItem!=page)return;
         StaticPreview.Source=page.Image;
         PreviewPlaceholder.Visibility=page.Image==null?Visibility.Visible:Visibility.Collapsed;
+        PreviewPlaceholderIcon.Visibility=page.Image==null?Visibility.Visible:Visibility.Collapsed;
         PreviewPlaceholder.Text=page.Attempted?"此页未能生成静态画面":"正在生成所选页…";
         StaticNotes.Text=page.Attempted?(string.IsNullOrWhiteSpace(page.Notes)?"（本页无备注或无法读取）":page.Notes):"";
         PreviewStatus.Text=$"第 {page.Number} / {previewPages.Length} 页 · "+(page.Image!=null?"静态预览（可选择其他页）":page.Attempted?"此页预览失败，可重试或直接放映":"正在生成…");
@@ -182,7 +184,7 @@ public partial class PresentationWindow
             if(Current())
             {
                 PreviewStatus.Text="静态预览未能完成。请点击加载静态预览重试，或直接放映。";
-                if(StaticPreview.Source==null){PreviewPlaceholder.Text="预览失败";PreviewPlaceholder.Visibility=Visibility.Visible;}
+                if(StaticPreview.Source==null){PreviewPlaceholder.Text="预览失败";PreviewPlaceholder.Visibility=Visibility.Visible;PreviewPlaceholderIcon.Visibility=Visibility.Visible;}
             }
         }
         finally
