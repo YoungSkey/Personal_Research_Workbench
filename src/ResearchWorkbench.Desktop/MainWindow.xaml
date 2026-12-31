@@ -1,6 +1,6 @@
 <Window xmlns:ui="clr-namespace:ResearchWorkbench.Desktop" x:Class="ResearchWorkbench.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
- Style="{StaticResource {x:Type Window}}" Title="个人科研工作台" Width="1440" Height="900" MinWidth="460" MinHeight="480" WindowStartupLocation="CenterScreen"
+ Style="{StaticResource {x:Type Window}}" Title="个人科研工作台" Icon="pack://application:,,,/ResearchWorkbench.ico" Width="1440" Height="900" MinWidth="460" MinHeight="480" WindowStartupLocation="CenterScreen"
  PreviewKeyDown="KeyPressed" SizeChanged="Resize" Closing="ExitRequested" UseLayoutRounding="True" StateChanged="WindowStateChanged">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="64" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="24" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
  <Window.Resources>

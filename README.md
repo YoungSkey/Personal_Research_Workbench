@@ -23,6 +23,7 @@ v1.0 已完成用户验收。当前源码包含雾蓝视觉系统、统一窗口
 - `src/ResearchWorkbench.Domain/` 领域类型
 - `src/ResearchWorkbench.Infrastructure/` SQLite、文件、网络和备份实现
 - `src/ResearchWorkbench.Desktop/Reader/` 本地 PDF.js 阅读器资源
+- `src/ResearchWorkbench.Desktop/ResearchWorkbench.ico` 任务栏和可执行文件使用的雾蓝应用图标
 - `scripts/Samples.py` 合成样例资料生成脚本
 - `Directory.Build.props`、`global.json`、`NuGet.Config` 和锁定文件是构建所需配置
 

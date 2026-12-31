@@ -1,5 +1,5 @@
 <Window x:Class="ResearchWorkbench.Desktop.LocalSearchDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Style="{StaticResource {x:Type Window}}" Title="本地文献搜索"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Style="{StaticResource {x:Type Window}}" Title="本地文献搜索" Icon="pack://application:,,,/ResearchWorkbench.ico"
  Width="670" Height="510" MinWidth="410" MinHeight="320" WindowStartupLocation="CenterScreen" ShowInTaskbar="True" Topmost="False">
  <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassBorder}" BorderThickness="1" CornerRadius="20" Effect="{DynamicResource PanelShadow}" Padding="24">
  <DockPanel>

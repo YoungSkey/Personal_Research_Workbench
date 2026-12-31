@@ -16,6 +16,7 @@
 !/src/*/*.cs
 !/src/ResearchWorkbench.Desktop/*.xaml
 !/src/ResearchWorkbench.Desktop/app.manifest
+!/src/ResearchWorkbench.Desktop/ResearchWorkbench.ico
 !/src/ResearchWorkbench.Desktop/sites.json
 !/src/ResearchWorkbench.Desktop/PptBridge.py
 !/src/ResearchWorkbench.Desktop/PptWarmBridge.py
