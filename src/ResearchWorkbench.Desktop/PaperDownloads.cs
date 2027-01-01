@@ -15,7 +15,7 @@ public partial class MainWindow
         while(picker.ShowDialog(this)==true)
         {
             if(!File.Exists(picker.FileName))return picker.FileName;
-            MessageBox.Show(this,"目标文件已存在，请选择其他名称。","保留原文件");
+            Notice.Inform(this,"目标文件已存在，请选择其他名称。","保留原文件");
         }
         return null;
     }
@@ -79,7 +79,7 @@ public partial class MainWindow
                 try {await library.SavePdfCopyAsync(job.Id,path,cancel.Token);}
                 catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or WorkbenchException)
                 {
-                    MessageBox.Show(this,"自选位置写入失败。校验过的 PDF 已保留，请完成归档后到任务中心重新另存。","未写入副本");
+                    Notice.Inform(this,"自选位置写入失败。校验过的 PDF 已保留，请完成归档后到任务中心重新另存。","未写入副本",NoticeKind.Warning);
                 }
             }
         }

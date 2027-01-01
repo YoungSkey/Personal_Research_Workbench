@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace ResearchWorkbench.Desktop;
@@ -49,11 +50,14 @@ public partial class MainWindow
         var row=Projects.Items.Cast<ProjectLine>().Single(p=>p.Project.Id==created.Id);
         Projects.ScrollIntoView(row);UpdateLayout();
         var container=(ListBoxItem)Projects.ItemContainerGenerator.ContainerFromItem(row);
-        var edit=Visuals<Button>(container).Single(b=>Equals(b.ToolTip,"修改此课题"));
-        var remove=Visuals<Button>(container).Single(b=>Equals(b.ToolTip,"删除此课题"));
-        Verify(Projects.SelectedItem==null && edit.IsVisible && remove.IsVisible,"Both row actions visible with no selected topic");
+        var rowMenu=ShowProjectMenu(container,row,PlacementMode.Bottom);
+        var edit=rowMenu.Items.OfType<MenuItem>().Single(b=>Equals(b.Tag,"修改课题"));
+        var remove=rowMenu.Items.OfType<MenuItem>().Single(b=>Equals(b.Tag,"删除课题"));
+        await UntilAsync(()=>edit.IsVisible && remove.IsVisible);
+        Verify(Projects.SelectedItem==null,"Row menu can edit and delete the target without selecting a topic");
+        rowMenu.IsOpen=false;
         var editing=Dispatcher.InvokeAsync(()=>FillProject("修改课题","0.9.1 修改","已修改简介","#CB5361",false)).Task.Unwrap();
-        edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        edit.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         await editing;
         await UntilAsync(()=>vm.Projects.Any(p=>p.Id==created.Id && p.Name=="0.9.1 修改"));
         var changed=vm.Projects.Single(p=>p.Id==created.Id);
@@ -65,13 +69,15 @@ public partial class MainWindow
             var actual=Projects.Items.Cast<ProjectLine>().Single(p=>p.Project.Id==created.Id);
             Projects.ScrollIntoView(actual);UpdateLayout();
             var item=(ListBoxItem)Projects.ItemContainerGenerator.ContainerFromItem(actual);
-            var button=Visuals<Button>(item).Single(b=>Equals(b.ToolTip,"删除此课题"));
+            var actions=ShowProjectMenu(item,actual,PlacementMode.Bottom);
+            var button=actions.Items.OfType<MenuItem>().Single(b=>Equals(b.Tag,"删除课题"));
+            actions.IsOpen=false;
             var answer=Dispatcher.InvokeAsync(async ()=>{
                 await UntilAsync(()=>OwnedWindows.OfType<LibraryDialog>().Any(w=>w.Title=="删除课题"));
                 var d=OwnedWindows.OfType<LibraryDialog>().Single(w=>w.Title=="删除课题");
                 if(confirm)d.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));else d.Close();
             }).Task.Unwrap();
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            button.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await answer;
             if(confirm)await UntilAsync(()=>vm.Projects.All(p=>p.Id!=created.Id));
             Verify((await library.ProjectsAsync()).Any(p=>p.Id==created.Id)!=confirm && catalog.Length==count,

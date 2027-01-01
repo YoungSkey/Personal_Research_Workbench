@@ -186,8 +186,8 @@ public partial class MainWindow
         string color=mark.Color;
         if(remove)
         {
-            if(MessageBox.Show(this,$"删除第 {mark.PageNo} 页批注？将解除 {mark.Links} 条笔记引用，已写入笔记的文字会保留。",
-                "删除批注",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+            if(!Notice.Ask(this,$"删除第 {mark.PageNo} 页批注？将解除 {mark.Links} 条笔记引用，已写入笔记的文字会保留。",
+                "删除批注","删除批注",NoticeKind.Destructive))return;
         }
         else
         {

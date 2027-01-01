@@ -6,6 +6,7 @@ namespace ResearchWorkbench.Desktop;
 public partial class MainWindow
 {
     private PaperView[]? facetSource;
+    private ProjectRef[]? projectSource;
     private ProjectLine[] projectLines=[];
     private TagLine[] tagLines=[];
     private int? yearFilter;
@@ -77,8 +78,7 @@ public partial class MainWindow
             Filter=ris?"RIS|*.ris":"BibTeX|*.bib",DefaultExt=ris?".ris":".bib",OverwritePrompt=false};
         if(output.ShowDialog(this)!=true)return;
         bool exists=File.Exists(output.FileName);
-        if(exists && MessageBox.Show(this,$"确认替换现有文件？\n{output.FileName}","导出引文",MessageBoxButton.OKCancel,
-            MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        if(exists && !Notice.Ask(this,$"确认替换现有文件？\n{output.FileName}","导出引文","替换文件",NoticeKind.Destructive))return;
         await library.ExportAsync(plan,output.FileName,exists);
         vm.Message=$"已导出 {plan.Count} 篇 {plan.Format} 引文，跳过 0 篇。";
     }

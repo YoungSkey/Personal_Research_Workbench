@@ -21,7 +21,7 @@
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
      <Border Width="30" Height="30" Background="{DynamicResource Accent}" CornerRadius="8" Margin="0,0,10,0">
-      <ui:WorkbenchIcon Symbol="Presentation" Foreground="White" FontSize="18" Style="{StaticResource Glyph}" HorizontalAlignment="Center"/>
+      <ui:WorkbenchIcon Symbol="Presentation" Foreground="{DynamicResource OnAccent}" FontSize="18" Style="{StaticResource Glyph}" HorizontalAlignment="Center"/>
      </Border>
      <StackPanel>
       <TextBlock Text="PPT 演示" FontSize="17" FontWeight="Bold"/>

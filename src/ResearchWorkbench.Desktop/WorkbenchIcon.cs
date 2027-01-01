@@ -13,6 +13,8 @@ public sealed class WorkbenchIcon : Control
     private static readonly Dictionary<string,Geometry> Paths=new()
     {
         ["Minus"]=Shape("M3,10 H17"),
+        ["Warning"]=Shape("M10,2 L19,18 H1 Z M10,8 V12 M10,15 V15.2"),
+        ["Info"]=Shape("M10,2 A8,8 0 1 1 9.99,2Z M10,9 V14 M10,6 V6.2"),
         ["Maximize"]=Shape("M3,3 H17 V17 H3Z"),
         ["Restore"]=Shape("M3,6 H14 V17 H3Z M6,6 V3 H17 V14 H14"),
         ["Close"]=Shape("M4,4 L16,16 M16,4 L4,16"),

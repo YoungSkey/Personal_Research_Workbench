@@ -153,6 +153,8 @@ public partial class MainWindow
     public async Task SmokeAsync(string[] args)
     {
         File.AppendAllText(Evidence+"checks.txt",$"Run {DateTimeOffset.Now:O} WebView2 {runtime}\n");
+        if(args.Contains("--check-102")){await Check102Async();Close();return;}
+        if(args.Contains("--check-101")){await Check101Async();Close();return;}
         if(args.Contains("--check-097-trash")){await Check097TrashAsync();Close();return;}
         if(args.Contains("--check-095")){await Check095Async();Close();return;}
         if(args.Contains("--check-094")){await Check094Async();Close();return;}

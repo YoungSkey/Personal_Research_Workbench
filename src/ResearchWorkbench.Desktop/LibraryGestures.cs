@@ -14,6 +14,7 @@ public partial class MainWindow
     private bool movingPapers;
     private void SetDropHighlight(ListBoxItem? item)
     {
+        ScheduleBranchOpen(item?.DataContext as ProjectLine);
         if(hoverProject==item)return;
         hoverProject?.ClearValue(BorderBrushProperty);
         hoverProject?.ClearValue(BackgroundProperty);
@@ -45,7 +46,10 @@ public partial class MainWindow
         var papers=selected?Selection():[row.Paper];
         if(papers.Length==0 || !Local.CaptureMouse())return false;
         pressedRow=item;
-        dragCandidate=new(papers.Select(p=>p.Review).ToArray(),filter=="project"?vm.Scope:null);
+        // An aggregate selection can contain links from different children. Only a common
+        // direct source can be removed unambiguously. Otherwise use collection copy semantics.
+        var source=filter=="project" && vm.Scope is {} scope && papers.All(p=>p.Projects.Contains(scope.Id))?vm.Scope:null;
+        dragCandidate=new(papers.Select(p=>p.Review).ToArray(),source);
         Local.Focus();
         return true;
     }
@@ -67,13 +71,7 @@ public partial class MainWindow
             Layout();
             UpdateLayout();
         }
-        var p=TranslatePoint(position,Projects);
-        var scroll=TranslatePoint(position,LibraryNavScroll);
-        bool inside=scroll.X>=0 && scroll.X<LibraryNavScroll.ActualWidth && scroll.Y>=0 && scroll.Y<LibraryNavScroll.ActualHeight;
-        if(inside && scroll.Y<22)LibraryNavScroll.LineUp();
-        if(inside && scroll.Y>LibraryNavScroll.ActualHeight-22)LibraryNavScroll.LineDown();
-        var item=inside && Projects.InputHitTest(p) is DependencyObject hit?
-            ItemsControl.ContainerFromElement(Projects,hit) as ListBoxItem:null;
+        var item=ProjectUnderPointer(position,out _);
         overTrash=TrashNav.InputHitTest(TranslatePoint(position,TrashNav))!=null;
         var target=(item?.DataContext as ProjectLine)?.Project;
         if(target?.Id==dragActive.Source?.Id)target=null;
@@ -159,7 +157,7 @@ public partial class MainWindow
         e.Handled=true;
         e.Effects=DragDropEffects.None;
         if(batchBusy || movingPapers || pane!=0 || protection!=null || InTrash)return;
-        if(sender==Projects && e.RoutedEvent==DragDrop.PreviewDragOverEvent)
+        if(sender==Projects && e.RoutedEvent==DragDrop.PreviewDragOverEvent && e.Data.GetDataPresent(DataFormats.FileDrop,false))
         {
             var y=e.GetPosition(LibraryNavScroll).Y;
             if(y<26)LibraryNavScroll.LineUp();

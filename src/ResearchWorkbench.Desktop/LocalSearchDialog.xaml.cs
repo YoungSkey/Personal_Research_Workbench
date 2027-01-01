@@ -18,7 +18,7 @@ public partial class LocalSearchDialog : Window
         this.library=library;
         this.requested=requested;
         InitializeComponent();
-        WindowCorners.Attach(this);
+        WindowFrame.Attach(this,"Find",true);
         MaxWidth=SystemParameters.WorkArea.Width;
         MaxHeight=SystemParameters.WorkArea.Height;
         SearchInput.Text=term;
@@ -31,10 +31,20 @@ public partial class LocalSearchDialog : Window
         this.canAdd=canAdd;this.canAct=canAct;
         FilterHere.Visibility=canFilter?Visibility.Visible:Visibility.Collapsed;
         Collect.Visibility=Attach.Visibility=canAdd?Visibility.Visible:Visibility.Collapsed;
-        if(SearchStatus.Text.StartsWith("未找到匹配文献。"))
-            SearchStatus.Text=canAdd?"未找到匹配文献。可直接手动收录。":"未找到匹配文献。";
+        if(EmptyState.IsVisible && StateTitle.Text=="未找到匹配文献")NoMatch();
         UpdateActions();
     }
+    private void ShowState(string title,string hint,string symbol="Find")
+    {
+        SearchResults.Visibility=Visibility.Collapsed;
+        EmptyState.Visibility=Visibility.Visible;
+        StateIcon.Symbol=symbol;
+        StateTitle.Text=title;
+        StateHint.Text=hint;
+        SearchStatus.Text="本地文献";
+    }
+    private void NoMatch()=>ShowState("未找到匹配文献",canAdd?"请尝试其他关键词，或手动收录文献。":"请尝试其他关键词或检查拼写。");
+    private void ClearClick(object sender,RoutedEventArgs e){SearchInput.Clear();SearchInput.Focus();}
     private async Task SearchAsync(bool debounce)
     {
         if(!loaded)return;
@@ -43,22 +53,32 @@ public partial class LocalSearchDialog : Window
         pending=cancel;
         var term=Term;
         SearchResults.ItemsSource=null;
-        SearchStatus.Text="正在查找本地文献…";
+        SearchHint.Visibility=SearchInput.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+        ClearTerm.Visibility=SearchInput.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
+        CopyTerm.IsEnabled=term!="";
+        ShowState("正在查找本地文献…","","Clock");
         try
         {
             if(debounce)await Task.Delay(120,cancel.Token);
-            if(term!="" && !Terms.CanSearch(term)){SearchStatus.Text="请补充题名或 DOI，而不仅是引用编号。";return;}
+            if(term!="" && !Terms.CanSearch(term)){ShowState("请补充检索词","请输入题名或 DOI，单独的引用编号无法检索。");return;}
             var results=await library.SearchAsync(term,null,cancel.Token);
             if(cancel.IsCancellationRequested || !loaded)return;
+            if(results.Length==0)
+            {
+                if(term=="")ShowState("文献库中暂无文献","导入或收录文献后，可在这里查找。","Library");
+                else NoMatch();
+                return;
+            }
+            EmptyState.Visibility=Visibility.Collapsed;
+            SearchResults.Visibility=Visibility.Visible;
             SearchResults.ItemsSource=results;
             SearchResults.SelectedIndex=results.Length==0?-1:0;
-            SearchStatus.Text=results.Length==0?(canAdd?"未找到匹配文献。可直接手动收录。":"未找到匹配文献。"):
-                results.Length==50?"显示前 50 项匹配，可补充检索词。":$"本地匹配 {results.Length} 篇";
+            SearchStatus.Text=results.Length==50?"显示前 50 项匹配，可补充检索词。":$"本地匹配 {results.Length} 篇";
         }
         catch(OperationCanceledException) when(cancel.IsCancellationRequested){}
-        catch(WorkbenchException ex){if(loaded && !cancel.IsCancellationRequested)SearchStatus.Text=WorkspaceModel.Explain(ex.Code);}
+        catch(WorkbenchException ex){if(loaded && !cancel.IsCancellationRequested)ShowState("搜索未完成",WorkspaceModel.Explain(ex.Code),"Warning");}
         catch(Exception ex) when(ex is IOException or Microsoft.Data.Sqlite.SqliteException)
-        {if(loaded && !cancel.IsCancellationRequested)SearchStatus.Text="无法读取本地检索结果，请重试。";}
+        {if(loaded && !cancel.IsCancellationRequested)ShowState("搜索未完成","无法读取本地检索结果，请重试。","Warning");}
         finally{if(ReferenceEquals(pending,cancel))pending=null;}
     }
     private async void InputChanged(object s,TextChangedEventArgs e)=>await SearchAsync(true);

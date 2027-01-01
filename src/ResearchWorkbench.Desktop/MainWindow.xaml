@@ -4,6 +4,15 @@
  PreviewKeyDown="KeyPressed" SizeChanged="Resize" Closing="ExitRequested" UseLayoutRounding="True" StateChanged="WindowStateChanged">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="64" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="24" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
  <Window.Resources>
+  <ControlTemplate x:Key="SplitterGrip" TargetType="GridSplitter">
+      <Border Background="{TemplateBinding Background}">
+       <Border x:Name="Grip" Width="3" Height="44" CornerRadius="1.5" VerticalAlignment="Center" Background="{DynamicResource Muted}" Opacity=".55"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Tint}"/><Setter TargetName="Grip" Property="Opacity" Value="1"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Grip" Property="Background" Value="{DynamicResource Accent}"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
   <DataTemplate x:Key="PaperCard">
    <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" ToolTip="{Binding Title}"/>
     <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
@@ -41,7 +50,7 @@
    </StackPanel>
     <StackPanel x:Name="Brand" Width="238" Orientation="Horizontal">
     <Border Width="30" Height="30" Background="{DynamicResource Accent}" CornerRadius="8" Margin="18,0,10,0">
-     <ui:WorkbenchIcon Symbol="Library" Foreground="White" FontSize="19" Style="{StaticResource Glyph}" HorizontalAlignment="Center"/>
+     <ui:WorkbenchIcon Symbol="Library" Foreground="{DynamicResource OnAccent}" FontSize="19" Style="{StaticResource Glyph}" HorizontalAlignment="Center"/>
     </Border>
     <TextBlock x:Name="BrandTitle" Text="个人科研工作台" FontSize="17" FontWeight="Bold"/>
    </StackPanel>
@@ -55,7 +64,7 @@
   </Border>
   <Grid Grid.Row="1" x:Name="Body" ClipToBounds="True" Margin="0,12,0,12">
    <Grid.ColumnDefinitions>
-     <ColumnDefinition Width="238" x:Name="LeftWidth"/><ColumnDefinition Width="*"
+     <ColumnDefinition Width="280" x:Name="LeftWidth"/><ColumnDefinition Width="*"
       x:Name="MiddleWidth"/><ColumnDefinition Width="320" x:Name="RightWidth"/>
    </Grid.ColumnDefinitions>
     <Border x:Name="Navigation" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource GlassBorder}" BorderThickness="1" CornerRadius="20" Effect="{DynamicResource PanelShadow}" Margin="0,0,12,0">
@@ -68,17 +77,60 @@
        <Button Style="{StaticResource Nav}" Tag="Recent" x:Name="HistoryNav" Content="最近阅读" Click="FilterClick"/>
        <Button Style="{StaticResource Nav}" Tag="File" x:Name="MissingNav" Click="FilterClick"><DockPanel><TextBlock x:Name="MissingCount" DockPanel.Dock="Right" Style="{StaticResource Caption}"/><TextBlock Text="待补全文"/></DockPanel></Button>
        <Separator Margin="20,18,20,6"/>
-       <DockPanel Margin="21,2,10,3"><Button ContentTemplate="{StaticResource IconContent}" DockPanel.Dock="Right" Content="Add" Style="{StaticResource Icon}" Click="NewProjectClick" ToolTip="新建课题"/><TextBlock Text="我的课题" FontWeight="Bold" Style="{StaticResource Caption}"/></DockPanel>
-
-        <ListBox x:Name="Projects" AllowDrop="True" DragLeave="LeaveProject" PreviewDragEnter="LibraryDragEnter" PreviewDragOver="LibraryDragOver" PreviewDrop="LibraryDrop" SelectionChanged="ChangeProject" Margin="9,0" AutomationProperties.Name="课题">
-        <ListBox.ItemTemplate><DataTemplate>
-         <DockPanel MinHeight="29" ToolTip="{Binding Tooltip}">
- <Button DockPanel.Dock="Right" ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" Content="Trash" Width="26" MinHeight="27" Margin="0" ToolTip="删除此课题" Click="DeleteProjectRow"/>
- <Button DockPanel.Dock="Right" ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" Content="Pen" Width="26" MinHeight="27" Margin="0" ToolTip="修改此课题" Click="EditProjectRow"/>
- <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource Caption}" Margin="3,0"/>
- <ui:WorkbenchIcon Style="{StaticResource Glyph}" Symbol="Folder" Foreground="{Binding Project.Color}" FontSize="15" Margin="0,0,5,0"/><TextBlock Text="{Binding Indented}" TextTrimming="CharacterEllipsis"/>
- </DockPanel>
-        </DataTemplate></ListBox.ItemTemplate>
+       <Border x:Name="ProjectRootTarget" CornerRadius="10" Background="Transparent" Margin="10,2,10,3" BorderThickness="1" BorderBrush="Transparent">
+        <DockPanel Margin="10,0,0,0">
+         <Button DockPanel.Dock="Right" ContentTemplate="{StaticResource IconContent}" Content="Add" Style="{StaticResource Icon}" Click="NewProjectClick" ToolTip="新建顶层课题"/>
+         <TextBlock Text="我的课题" FontWeight="Bold" Style="{StaticResource Caption}"/>
+        </DockPanel>
+       </Border>
+       <ListBox x:Name="Projects" AllowDrop="True" DragLeave="LeaveProject" PreviewDragEnter="LibraryDragEnter"
+          PreviewDragOver="LibraryDragOver" PreviewDrop="LibraryDrop" SelectionChanged="ChangeProject" Margin="7,0,12,0"
+          PreviewMouseLeftButtonDown="ProjectPress" PreviewMouseMove="ProjectPointerMove" PreviewMouseLeftButtonUp="ProjectRelease"
+          LostMouseCapture="ProjectLostCapture" PreviewMouseRightButtonDown="ProjectRightClick" PreviewMouseRightButtonUp="ProjectRightClick"
+          PreviewKeyDown="ProjectKeyDown" AutomationProperties.Name="课题树" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+        <ListBox.ItemContainerStyle>
+         <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+          <Setter Property="Padding" Value="4,4,6,4"/>
+          <Setter Property="Margin" Value="0,1"/>
+          <Setter Property="MinHeight" Value="40"/>
+          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+          <Setter Property="AutomationProperties.Name" Value="{Binding Project.Path}"/>
+          <Setter Property="AutomationProperties.HelpText" Value="{Binding Help}"/>
+         </Style>
+        </ListBox.ItemContainerStyle>
+        <ListBox.ItemTemplate>
+         <DataTemplate>
+          <Grid Background="Transparent" ToolTip="{Binding Tooltip}">
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="22"/><ColumnDefinition Width="22"/>
+            <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+           </Grid.ColumnDefinitions>
+           <Grid Width="{Binding Indent}" Visibility="{Binding Guide}" IsHitTestVisible="False">
+            <Border Width="1" HorizontalAlignment="Right" Margin="0,-7,5,-7" Background="{DynamicResource GlassBorder}"/>
+            <Border Width="6" Height="1" HorizontalAlignment="Right" VerticalAlignment="Center" Background="{DynamicResource GlassBorder}"/>
+           </Grid>
+           <Button x:Name="Disclosure" Grid.Column="1" Width="22" Height="26" MinHeight="26" Padding="0" Margin="0" Focusable="False"
+              Style="{StaticResource Icon}" Click="ToggleBranch" ToolTip="{Binding Disclosure}" Visibility="{Binding HasChildren,Converter={StaticResource Visible}}">
+            <ui:WorkbenchIcon Symbol="Next" Foreground="{DynamicResource Muted}" FontSize="12" RenderTransformOrigin=".5,.5">
+             <ui:WorkbenchIcon.RenderTransform><RotateTransform Angle="{Binding Angle}"/></ui:WorkbenchIcon.RenderTransform>
+            </ui:WorkbenchIcon>
+           </Button>
+           <ui:WorkbenchIcon Grid.Column="2" Style="{StaticResource Glyph}" Symbol="Folder" Foreground="{Binding Project.Color}" FontSize="16" HorizontalAlignment="Left"/>
+           <TextBlock x:Name="ProjectName" Grid.Column="3" Text="{Binding Project.Name}" TextWrapping="Wrap" TextTrimming="None" LineHeight="20" Margin="0,2,3,2"/>
+           <Grid Grid.Column="4" MinWidth="28">
+            <TextBlock x:Name="ProjectCount" Text="{Binding Count}" Style="{StaticResource Caption}" HorizontalAlignment="Center" TextTrimming="None"/>
+            <Button x:Name="More" Content="More" Style="{StaticResource Icon}" ContentTemplate="{StaticResource IconContent}"
+               ToolTip="课题操作" Focusable="False" Width="28" Height="28" MinHeight="28" Margin="0" Visibility="Hidden" Click="MoreProjectClick"/>
+           </Grid>
+          </Grid>
+          <DataTemplate.Triggers>
+           <DataTrigger Binding="{Binding IsMouseOver,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+            <Setter TargetName="ProjectCount" Property="Visibility" Value="Hidden"/>
+            <Setter TargetName="More" Property="Visibility" Value="Visible"/>
+           </DataTrigger>
+          </DataTemplate.Triggers>
+         </DataTemplate>
+        </ListBox.ItemTemplate>
        </ListBox>
        <Separator Margin="20,18,20,14"/>
        <TextBlock Text="标签" Style="{StaticResource Caption}" FontWeight="Bold" Margin="21,4,0,11"/>
@@ -112,7 +164,7 @@
     <StackPanel DockPanel.Dock="Top" Margin="16,12,10,10">
     <WrapPanel VerticalAlignment="Center" Margin="0,0,0,4">
      <Button ContentTemplate="{StaticResource IconContent}" x:Name="NavToggle" Style="{StaticResource Icon}" ToolTip="导航" Content="Menu" Click="ToggleNavigation"/>
-     <TextBlock x:Name="LibraryTitle" Style="{StaticResource Heading}" Text="文献库" MaxWidth="184" Margin="8,0,12,0"/>
+     <TextBlock x:Name="LibraryTitle" Style="{StaticResource Heading}" Text="文献库" TextWrapping="Wrap" TextTrimming="None" Margin="8,0,12,0"/>
      <TextBlock x:Name="CountLabel" Style="{StaticResource Caption}" Margin="0,0,18,0"/>
      <TextBlock x:Name="ActiveLibraryQuery" Margin="8,0" Style="{StaticResource Caption}" MaxWidth="180" Visibility="Collapsed"/>
  <Button x:Name="ResetSearch" ContentTemplate="{StaticResource IconContent}" Style="{StaticResource Icon}" ToolTip="清除当前筛选" Content="Close" Click="ClearQuery" Visibility="Collapsed"/>
@@ -129,9 +181,9 @@
  <Button x:Name="LibraryTrash" Content="移至回收站" Click="TrashClick"/>
     </WrapPanel>
     <WrapPanel x:Name="TrashActions" VerticalAlignment="Center" Visibility="Collapsed">
-     <ComboBox x:Name="TrashTypeFilter" Width="105" Margin="0,0,8,0" SelectedIndex="0" SelectionChanged="TrashTypeChanged" ToolTip="按资料类型筛选"><ComboBoxItem Content="全部"/><ComboBoxItem Content="文献"/><ComboBoxItem Content="PPT"/></ComboBox>
-     <Button x:Name="LibraryRestore" Content="恢复" Click="TrashClick" IsEnabled="False"/>
-     <Button x:Name="LibraryPurge" Content="永久删除…" Click="PurgeClick" IsEnabled="False"/>
+     <ComboBox x:Name="TrashTypeFilter" Style="{StaticResource Dropdown}" Width="110" Margin="0,2,6,2" SelectedIndex="0" SelectionChanged="TrashTypeChanged" ToolTip="按资料类型筛选"><ComboBoxItem Content="全部"/><ComboBoxItem Content="文献"/><ComboBoxItem Content="PPT"/></ComboBox>
+     <Button x:Name="LibraryRestore" Tag="Return" Content="恢复" Click="TrashClick" IsEnabled="False"/>
+     <Button x:Name="LibraryPurge" Tag="Trash" Foreground="{DynamicResource Danger}" Content="永久删除…" Click="PurgeClick" IsEnabled="False"/>
     </WrapPanel>
     </StackPanel>
     <Grid DockPanel.Dock="Top" Background="{DynamicResource Canvas}" Height="39">
@@ -346,22 +398,10 @@
      </Grid>
     </DockPanel>
    </Border>
-   <GridSplitter x:Name="LeftSplit" Grid.Column="0" Width="5" HorizontalAlignment="Right" Background="Transparent" KeyboardIncrement="12" ResizeDirection="Columns" ResizeBehavior="CurrentAndNext" DragCompleted="SplitterReleased"/>
-   <GridSplitter x:Name="RightSplit" Grid.Column="1" Width="9" HorizontalAlignment="Right" Background="{DynamicResource Canvas}"
+   <GridSplitter Template="{StaticResource SplitterGrip}" x:Name="LeftSplit" Grid.Column="0" Width="9" Cursor="SizeWE" MouseDoubleClick="ResetLeftWidth" KeyUp="SplitterKeyUp" ToolTip="拖动调整左侧栏宽度 · 双击恢复默认" AutomationProperties.Name="左侧栏宽度" HorizontalAlignment="Right" Background="Transparent" KeyboardIncrement="12" ResizeDirection="Columns" ResizeBehavior="CurrentAndNext" DragCompleted="SplitterReleased"/>
+   <GridSplitter Template="{StaticResource SplitterGrip}" x:Name="RightSplit" Grid.Column="1" Width="9" HorizontalAlignment="Right" Background="{DynamicResource Canvas}"
      Cursor="SizeWE" KeyboardIncrement="12" ResizeDirection="Columns" ResizeBehavior="CurrentAndNext" DragCompleted="SplitterReleased"
-     MouseDoubleClick="ResetRightWidth" KeyUp="SplitterKeyUp" ToolTip="拖动调整右侧栏宽度 · 双击恢复默认" AutomationProperties.Name="右侧栏宽度">
-    <GridSplitter.Template>
-     <ControlTemplate TargetType="GridSplitter">
-      <Border Background="{TemplateBinding Background}">
-       <Border x:Name="Grip" Width="3" Height="44" CornerRadius="1.5" VerticalAlignment="Center" Background="{DynamicResource Muted}" Opacity=".55"/>
-      </Border>
-      <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Tint}"/><Setter TargetName="Grip" Property="Opacity" Value="1"/></Trigger>
-       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Grip" Property="Background" Value="{DynamicResource Accent}"/></Trigger>
-      </ControlTemplate.Triggers>
-     </ControlTemplate>
-    </GridSplitter.Template>
-   </GridSplitter>
+     MouseDoubleClick="ResetRightWidth" KeyUp="SplitterKeyUp" ToolTip="拖动调整右侧栏宽度 · 双击恢复默认" AutomationProperties.Name="右侧栏宽度"/>
 
     <Border x:Name="Side" Background="{DynamicResource Surface}" Grid.Column="2" BorderBrush="{DynamicResource GlassBorder}" BorderThickness="1" CornerRadius="20" Effect="{DynamicResource PanelShadow}">
     <Grid>
@@ -643,11 +683,11 @@
      </StackPanel>
     </DockPanel>
    </Border>
-   <Border x:Name="PaperDragCard" Visibility="Collapsed" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Link}" BorderThickness="1" CornerRadius="16" Padding="12,9" Effect="{DynamicResource FloatingShadow}" MinWidth="220">
+   <Border x:Name="PaperDragCard" MaxWidth="320" Visibility="Collapsed" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Link}" BorderThickness="1" CornerRadius="16" Padding="12,9" Effect="{DynamicResource FloatingShadow}" MinWidth="220">
     <DockPanel>
-     <ui:WorkbenchIcon DockPanel.Dock="Left" Symbol="Library" Foreground="{DynamicResource Link}" FontSize="22" Margin="0,0,10,0"/>
+     <ui:WorkbenchIcon x:Name="DragKindIcon" DockPanel.Dock="Left" Symbol="Library" Foreground="{DynamicResource Link}" FontSize="22" Margin="0,0,10,0"/>
      <StackPanel>
-      <TextBlock x:Name="PaperDragCount" FontWeight="SemiBold" Text="移动 1 篇"/>
+      <TextBlock x:Name="PaperDragCount" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="None" Text="移动 1 篇"/>
       <TextBlock x:Name="PaperDragStatus" Style="{StaticResource Caption}" Text="拖至课题或回收站 · Esc 取消" Margin="0,3,0,0"/>
      </StackPanel>
     </DockPanel>

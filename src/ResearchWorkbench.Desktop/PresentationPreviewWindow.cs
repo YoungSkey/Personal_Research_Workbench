@@ -22,7 +22,7 @@ internal sealed class PresentationPreviewWindow : Window
     internal int StartPage {get;private set;}
     internal PresentationPreviewWindow(string title,string path)
     {
-        WindowCorners.Attach(this);
+        WindowFrame.Attach(this,"Presentation",true);
         play.Tag="Presentation";
         play.Style=(Style)System.Windows.Application.Current.FindResource("PptPrimaryButton");
         more.Tag="Add";

@@ -150,9 +150,8 @@ public partial class MainWindow
     });
     private async Task ConfirmLibraryAsync(RestorePreview preview)
     {
-        if(MessageBox.Show(this,$"切换后将关闭工作台，下次启动时打开以下资料库。\n{preview.Directory}\n{Describe(preview.Snapshot)}"+
-            $"\n\n当前库将保留在原位置，可在设置中切回。\n{library.Paths.Library}\n\n确认切换并关闭？","切换资料库",
-            MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+        if(!Notice.Ask(this,$"切换后将关闭工作台，下次启动时打开以下资料库。\n{preview.Directory}\n{Describe(preview.Snapshot)}"+
+            $"\n\n当前库将保留在原位置，可在设置中切回。\n{library.Paths.Library}\n\n确认切换并关闭？","切换资料库","切换并关闭",NoticeKind.Warning))return;
         if(await QueueLibraryAsync(preview))Close();
     }
     private Task<bool> QueueLibraryAsync(RestorePreview preview)=>ProtectAsync("重新核对目标库",async (_,token)=>{

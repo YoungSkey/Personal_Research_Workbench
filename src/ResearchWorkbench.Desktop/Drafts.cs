@@ -109,8 +109,7 @@ public partial class MainWindow
         var row=available[dialog.Choice.SelectedIndex];
         if(dialog.AlternateChosen)
         {
-            if(MessageBox.Show(this,"确定放弃这份草稿？已保存的文献保持不变。","放弃草稿",
-                MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+            if(!Notice.Ask(this,"确定放弃这份草稿？已保存的文献保持不变。","放弃草稿","放弃草稿",NoticeKind.Destructive))return;
             await library.RemoveDraftAsync(row.Id,row.SavedAt);
             if(row.PaperId is {} key && noteDrafts.GetValueOrDefault(key)==row)
             {edits.Remove(key);noteDrafts.Remove(key);await ReloadCatalogAsync(key);}

@@ -24,7 +24,7 @@ public partial class AttachmentDialog : Window
         string? preferred,string action,string hint,byte[]? png=null,string? metadata=null,string? suggested=null)
     {
         InitializeComponent();
-        WindowCorners.Attach(this);
+        WindowFrame.Attach(this,"Pdf");
         Owner=owner;
         this.papers=papers;
         this.project=project;

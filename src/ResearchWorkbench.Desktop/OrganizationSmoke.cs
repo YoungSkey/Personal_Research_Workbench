@@ -16,11 +16,16 @@ public partial class MainWindow
         }
     }
 
-    private static async Task CaptureDialogAsync(Window dialog,string name)
+    internal static async Task CaptureDialogAsync(Window dialog,string name)
     {
         await Task.Delay(350);
         dialog.UpdateLayout();
-        var root=(FrameworkElement)dialog.Content;
+        var root=dialog.Template.FindName("FrameRoot",dialog) as FrameworkElement??(FrameworkElement)dialog.Content;
+        CaptureElement(root,name);
+    }
+
+    private static void CaptureElement(FrameworkElement root,string name)
+    {
         var bitmap=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
         bitmap.Render(root);
         var png=new PngBitmapEncoder();

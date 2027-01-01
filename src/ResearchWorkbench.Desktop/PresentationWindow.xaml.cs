@@ -208,17 +208,14 @@ public partial class PresentationWindow : Window
     }
     private string? AskName()
     {
-        var dialog=new Window{Title="新建 PPT 分类",Owner=this,Width=390,Height=170,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-        WindowCorners.Attach(dialog);
-        var panel=new StackPanel{Margin=new Thickness(18)};
-        panel.Children.Add(new TextBlock{Text="分类名称"});
-        var input=new TextBox{Margin=new Thickness(0,8,0,8),MaxLength=120};
-        panel.Children.Add(input);
-        var ok=new Button{Content="创建",IsDefault=true,HorizontalAlignment=HorizontalAlignment.Right};
-        ok.Click+=(_,_)=>{if(!string.IsNullOrWhiteSpace(input.Text))dialog.DialogResult=true;};
-        panel.Children.Add(ok);dialog.Content=panel;
-        dialog.Loaded+=(_,_)=>input.Focus();
-        return dialog.ShowDialog()==true?input.Text:null;
+        var dialog=new LibraryDialog(this,"新建 PPT 分类","","创建"){Width=436,Height=266,MinHeight=250};
+        dialog.TextInputField("分类名称");
+        dialog.Input.MaxLength=120;
+        dialog.Confirm.IsDefault=true;
+        dialog.Confirm.Tag="Add";
+        dialog.Confirm.IsEnabled=false;
+        dialog.Input.TextChanged+=(_,_)=>dialog.Confirm.IsEnabled=!string.IsNullOrWhiteSpace(dialog.Input.Text);
+        return dialog.ShowDialog()==true?dialog.Input.Text:null;
     }
     private async void SaveClick(object sender,RoutedEventArgs e)
     {
@@ -228,7 +225,7 @@ public partial class PresentationWindow : Window
     private async void TrashClick(object sender,RoutedEventArgs e)
     {
         if(Selected is not {} item)return;
-        if(!item.Trashed && MessageBox.Show(this,"将此演示资料移入回收站？原始文件不受影响。","PPT 演示",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        if(!item.Trashed && !Notice.Ask(this,"将此演示资料移入回收站？原始文件不受影响。","PPT 演示","移至回收站",NoticeKind.Confirmation))return;
         await WorkAsync(async ()=>
         {
             await StopPreviewAsync();
@@ -482,7 +479,7 @@ internal sealed class AudienceWindow : Window
     internal AudienceWindow(string title,PresentationDisplays.Display? preferred)
     {
         this.preferred=preferred;
-        WindowCorners.Attach(this);
+        WindowFrame.Attach(this,"Presentation",true);
         Title=title+" · 放映";Width=1000;Height=650;MinWidth=500;MinHeight=350;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=Brushes.Black;
         var bar=new Border{Child=toolbar};
@@ -525,7 +522,7 @@ internal sealed class AudienceWindow : Window
     {
         if(full)
         {
-            full=false;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowCorners.SetRounded(this,true);
+            full=false;WindowStyle=WindowStyle.SingleBorderWindow;ResizeMode=ResizeMode.CanResize;WindowFrame.SetFullScreen(this,false);WindowCorners.SetRounded(this,true);
             Left=original.Left;Top=original.Top;Width=original.Width;Height=original.Height;toolbar.Visibility=Visibility.Visible;
         }
         else
@@ -539,6 +536,7 @@ internal sealed class AudienceWindow : Window
         if(full)return;
         original=new Rect(Left,Top,ActualWidth,ActualHeight);
         full=true;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;toolbar.Visibility=Visibility.Collapsed;
+        WindowFrame.SetFullScreen(this,true);
         WindowCorners.SetRounded(this,false);
         PresentationDisplays.Place(new WindowInteropHelper(this).Handle,screen);
     }

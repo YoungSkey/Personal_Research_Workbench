@@ -68,8 +68,10 @@ public partial class MainWindow
 
     private static void PositionDragCard(Border card,Point point)
     {
-        const double width=244;
-        const double height=64;
+        // A full project name can span several lines. Keep the card within the window.
+        card.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+        double width=card.DesiredSize.Width;
+        double height=card.DesiredSize.Height;
         double availableWidth=card.Parent is Canvas canvas?canvas.ActualWidth:0;
         double availableHeight=card.Parent is Canvas parent?parent.ActualHeight:0;
         Canvas.SetLeft(card,Math.Max(12,Math.Min(Math.Max(12,availableWidth-width-12),point.X+16)));

@@ -45,8 +45,7 @@ public partial class App : System.Windows.Application
                 if (File.Exists(pointer)) paths = paths with { Library = await File.ReadAllTextAsync(pointer) };
                 else
                 {
-                    if (MessageBox.Show($"在以下位置新建空白资料库？\n{paths.Library}\n本版仅供试用，请勿迁入日常资料。", "个人科研工作台",
-                        MessageBoxButton.OKCancel) != MessageBoxResult.OK) { Shutdown(); return; }
+                    if (!Notice.Ask(null,$"在以下位置新建空白资料库？\n{paths.Library}\n本版仅供试用，请勿迁入日常资料。", "创建资料库","创建资料库",NoticeKind.Confirmation)) { Shutdown(); return; }
                 }
             }
             audit = new LocalAudit(paths);
@@ -54,8 +53,8 @@ public partial class App : System.Windows.Application
             try { (library,rejected) = await Library.OpenConfiguredAsync(paths, allowUpgrade:sample); }
             catch (WorkbenchException ex) when (!sample && ex.Code == Failure.UpgradeRequired)
             {
-                if (MessageBox.Show($"是否升级此资料库？\n{paths.Library}\n升级前会保存数据库快照，快照不含附件。请先另存整库备份，旧版程序将无法打开升级后的库。",
-                    "升级资料库", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                if (!Notice.Ask(null,$"是否升级此资料库？\n{paths.Library}\n升级前会保存数据库快照，快照不含附件。请先另存整库备份，旧版程序将无法打开升级后的库。",
+                    "升级资料库","升级资料库",NoticeKind.Warning))
                 { Shutdown(); return; }
                 (library,rejected) = await Library.OpenConfiguredAsync(paths, allowUpgrade:true);
             }
@@ -106,12 +105,17 @@ public partial class App : System.Windows.Application
                         .Select(frame=>frame.GetMethod()).Where(m=>m?.DeclaringType?.Namespace?.StartsWith("ResearchWorkbench.")==true)
                         .Select(m=>m!.DeclaringType!.Name+"."+m.Name)));
             }
-            else MessageBox.Show(cause switch
+            else
             {
-                Failure.LibraryBusy => "资料库正在使用，请切回已打开的窗口。",
-                Failure.SchemaTooNew => "资料库版本较新。请使用兼容版本打开。",
-                _ => "无法打开资料库。请检查空间、目录权限和资料库完整性。"
-            }, "个人科研工作台");
+                string message=cause switch
+                {
+                    Failure.LibraryBusy => "资料库正在使用，请切回已打开的窗口。",
+                    Failure.SchemaTooNew => "资料库版本较新。请使用兼容版本打开。",
+                    _ => "无法打开资料库。请检查空间、目录权限和资料库完整性。"
+                };
+                try { Notice.Inform(null,message,"无法启动个人科研工作台",NoticeKind.Warning); }
+                catch(Exception) { MessageBox.Show(message,"个人科研工作台",MessageBoxButton.OK,MessageBoxImage.Error); }
+            }
             Shutdown(1);
         }
     }
@@ -125,7 +129,7 @@ public partial class App : System.Windows.Application
         Current.ThemeMode=dark?System.Windows.ThemeMode.Dark:System.Windows.ThemeMode.Light;
 #pragma warning restore WPF0001
         foreach(var (key,light,night) in new[]{
-            ("Surface","#FFFFFF","#111A2B"),("Canvas","#F5F7FC","#19243A"),("Top","#EEF4FF","#101A2C"),
+            ("OnAccent","#FFFFFF","#18233D"),("Surface","#FFFFFF","#111A2B"),("Canvas","#F5F7FC","#19243A"),("Top","#EEF4FF","#101A2C"),
             ("Tint","#EAF0FF","#2B405F"),("PanelSoft","#F5F7FC","#19243A"),("Selection","#EAF0FF","#2B405F"),
             ("Glass","#E6F4F8FF","#E6152034"),("GlassBorder","#B8C8E6","#465673"),
             ("Ink","#18233D","#F5F8FF"),("Accent","#386AF4","#9BB8FF"),
@@ -135,7 +139,8 @@ public partial class App : System.Windows.Application
             resources[key]=SystemParameters.HighContrast?key switch
             {
                 "Top" or "Canvas" or "Surface" or "Tint" or "PanelSoft" or "Selection" or "Glass" or "GlassBorder"=>SystemColors.WindowBrush,
-                "Accent"=>SystemColors.HighlightBrush,
+                "Accent" or "Danger"=>SystemColors.HighlightBrush,
+                "OnAccent"=>SystemColors.HighlightTextBrush,
                 _=>SystemColors.WindowTextBrush
             }:new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark?night:light));
     }

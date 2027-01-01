@@ -455,14 +455,16 @@ public partial class MainWindow : Window
         if(reader.HasEditor){ShowEditingMark();return;}
         if(protection!=null){vm.Message="请等待资料保护操作完成，或先取消。";return;}
         if(batchBusy || saving || opening || closingTab || loadingPreview || movingPapers || pendingAnnotations>0 || searchActionBusy || localSearchOpening || clearingTasks){vm.Message="当前操作完成后即可退出。";return;}
-        if(!(demo!=null && Environment.GetCommandLineArgs().Contains("--smoke")) && batch.Any(c=>c.PaperId==null && c.CanEdit) && MessageBox.Show(this,"导入预览中还有未正式入库的文献。本次退出将清除预览列表，已保存的文献与源文件不受影响。是否退出？","尚有待导入项目",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
-        if(running.Count>0 && MessageBox.Show(this,"取消未完成的接收并退出？已进入提交的任务将等待完成。","任务进行中",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+        if(!(demo!=null && Environment.GetCommandLineArgs().Contains("--smoke")) && batch.Any(c=>c.PaperId==null && c.CanEdit) && !Notice.Ask(this,"导入预览中还有未正式入库的文献。本次退出将清除预览列表，已保存的文献与源文件不受影响。是否退出？","尚有待导入项目","清除预览并退出",NoticeKind.Warning))return;
+        if(running.Count>0 && !Notice.Ask(this,"取消未完成的接收并退出？已进入提交的任务将等待完成。","任务进行中","取消任务并退出",NoticeKind.Warning))return;
         exiting=true;
         try
         {
             foreach(var c in running.Values.ToArray()) c.Cancel();
             while(running.Count>0) await Task.Delay(60);
             await PreserveEditsAsync();
+            await preferenceGate.WaitAsync();
+            preferenceGate.Release();
             await RememberAsync();
             foreach(var browser in browsers.Values) await browser.StopAsync(false);
             CloseLocalSearch();

@@ -58,6 +58,27 @@ public partial class PresentationWindow
                 w.Show();await Wait(()=>w.initialized && !w.busy,15);
                 Check(w.ClockMode.SelectedIndex==0 && w.DurationSettings.Visibility==Visibility.Collapsed,"First-run free clock default");
                 Check(w.Owner==null && !w.Topmost && w.IsEnabled,"Independent management window");
+                var categoryCheck=w.Dispatcher.InvokeAsync(async ()=>
+                {
+                    await Wait(()=>w.OwnedWindows.OfType<LibraryDialog>().Any(d=>d.IsVisible),5);
+                    var dialog=w.OwnedWindows.OfType<LibraryDialog>().Single(d=>d.IsVisible);
+                    try
+                    {
+                        dialog.UpdateLayout();
+                        Check(dialog.Cancel.IsVisible && !dialog.Confirm.IsEnabled,"Category form provides safe cancellation");
+                        Check(dialog.FormScroll.ScrollableHeight<1,"Category field fits without overlay scrollbar");
+                        dialog.Input.Text="学术报告";
+                        Check(dialog.Confirm.IsEnabled && dialog.Template.FindName("CloseButton",dialog) is Button {IsVisible:true},
+                            "Category form shares caption and validates input");
+                        Directory.CreateDirectory("artifacts/smoke");
+                        await MainWindow.CaptureDialogAsync(dialog,"101-category");
+                        dialog.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    finally{if(dialog.IsVisible)dialog.Close();}
+                }).Task.Unwrap();
+                var name=w.AskName();
+                await categoryCheck;
+                Check(name=="学术报告","Category name returned from shared form");
                 Check(w.Files.Items.Count==2 && w.FindName("TrashOnly")==null,"Active presentation list, no internal recycle bin");
                 w.Files.SelectedItem=w.files.Single(f=>f.Id==deck.Id);
                 Check(w.ManagementBody.IsVisible && !w.PlayingBody.IsVisible,"Management and presenter layouts separate");
@@ -88,6 +109,8 @@ public partial class PresentationWindow
                 Check(w.engine!=null && w.PlayingBody.IsVisible && !w.ManagementToolbar.IsVisible && w.PageLabel.Text.Contains("3 / 3"),"Playback from selected page and presenter layout");
                 Mark("play-ready warm="+w.lastOpenWarm+" "+w.warmDiagnostic);
                 Check(w.lastOpenWarm && w.lastOpenSession==session,"Preview to native playback reuses exact engine session");
+                Check(w.audience!=null && w.audience.Template.FindName("CloseButton",w.audience) is Button {IsVisible:true} &&
+                    w.audience.Host.IsVisible,"Windowed audience has working caption and slide surface");
                 Check(w.elapsed.IsRunning && w.Elapsed.Text!="", "Clock runs only after startup");
                 w.PauseClockClick(w,new());
                 var paused=w.elapsed.Elapsed;await Task.Delay(850);

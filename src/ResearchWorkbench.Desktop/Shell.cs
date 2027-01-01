@@ -22,7 +22,8 @@ public partial class MainWindow
         if(LibraryPanel.IsVisible)Local.Focus();
     }
     private readonly SemaphoreSlim preferenceGate=new(1);
-    private double sidebar=238,detailWidth=320,webFraction=.44;
+    private const double DefaultSidebar=280;
+    private double sidebar=DefaultSidebar,detailWidth=320,webFraction=.44;
     private bool Animate=>Motion.IsChecked==true && SystemParameters.ClientAreaAnimation;
     private string Preferences=>Path.Combine(library.Paths.Home,"appearance.txt");
     private static Visibility Show(bool yes)=>yes?Visibility.Visible:Visibility.Collapsed;
@@ -39,7 +40,7 @@ public partial class MainWindow
             FullHeader.Visibility=Show(width>=580);
             FilterButton.Visibility=Visibility.Visible;
             CountLabel.Visibility=Show(width>=670);
-            LibraryTitle.MaxWidth=width<610?90:176;
+            UpdateTitleWidth();
             NavToggle.Visibility=Show(ActualWidth<1280 || outlineHidden);
             CompactDetails.Visibility=Show(!LibraryBrowserVisible && (!Inspector.IsVisible || ActualWidth<960));
         };
@@ -52,25 +53,37 @@ public partial class MainWindow
         };
         Layout();
     }
+    private void UpdateTitleWidth()
+    {
+        double width=LibraryPanel.ActualWidth;
+        LibraryTitle.MaxWidth=filter=="project"?Math.Max(120,width-106):width<610?90:176;
+    }
+
     private async Task LoadPreferencesAsync()
     {
         var options=File.Exists(Preferences)?await File.ReadAllLinesAsync(Preferences):[];
         Appearance.SelectedIndex=int.TryParse(options.FirstOrDefault(),out var n) && n is >=0 and <=2?n:0;
         Motion.IsChecked=options.ElementAtOrDefault(1)!="off";
+        WindowFrame.MotionEnabled=Motion.IsChecked==true;
         reader.Continuous=options.ElementAtOrDefault(2)=="continuous";
         inspectorHidden=options.ElementAtOrDefault(3)=="hidden";
         if(int.TryParse(options.ElementAtOrDefault(4),out var width))detailWidth=Math.Clamp(width,292,720);
         if(int.TryParse(options.ElementAtOrDefault(5),out var ratio))webFraction=Math.Clamp(ratio,1,999)/1000d;
+        if(int.TryParse(options.ElementAtOrDefault(6),out var savedWidth))sidebar=Math.Clamp(savedWidth,220,420);
+        collapsedProjects.Clear();
+        if(options.ElementAtOrDefault(7)==library.LibraryId)collapsedProjects.UnionWith(options.Skip(8));
         Highlight(ContinuousTool,reader.Continuous);
         configuring=false;
         App.ApplyAppearance(Appearance.SelectedIndex);
+        Layout();
     }
     private void SavePreferences()
     {
         if(configuring)return;
         string[] settings=[Appearance.SelectedIndex.ToString(),Motion.IsChecked==true?"on":"off",
             reader.Continuous?"continuous":"single",inspectorHidden?"hidden":"visible",
-            Math.Round(detailWidth).ToString(),Math.Round(webFraction*1000).ToString()];
+            Math.Round(detailWidth).ToString(),Math.Round(webFraction*1000).ToString(),
+            Math.Round(sidebar).ToString(),library.LibraryId,..collapsedProjects.Order()];
         Run(async ()=>{
             await preferenceGate.WaitAsync();
             try {await File.WriteAllLinesAsync(Preferences,settings);}
@@ -86,6 +99,7 @@ public partial class MainWindow
     }
     private void MotionChanged(object s,RoutedEventArgs e)
     {
+        WindowFrame.MotionEnabled=Motion.IsChecked==true;
         _=reader.SetAppearanceAsync(App.IsDark,Motion.IsChecked!=true);
         SavePreferences();
     }
@@ -139,8 +153,21 @@ public partial class MainWindow
     }
     private void SplitterReleased(object s,DragCompletedEventArgs e)
     {
-        if(s==LeftSplit)sidebar=LeftWidth.ActualWidth;
+        if(s==LeftSplit)RememberLeftWidth();
         else RememberRightWidth();
+    }
+    private void RememberLeftWidth()
+    {
+        if(!LeftSplit.IsVisible)return;
+        sidebar=Math.Clamp(LeftWidth.ActualWidth,220,420);
+        SavePreferences();
+    }
+    private void ResetLeftWidth(object s,MouseButtonEventArgs e)
+    {
+        e.Handled=true;
+        sidebar=DefaultSidebar;
+        Layout();
+        SavePreferences();
     }
     private void RememberRightWidth()
     {
@@ -151,7 +178,8 @@ public partial class MainWindow
     }
     private void SplitterKeyUp(object s,KeyEventArgs e)
     {
-        if(e.Key is Key.Left or Key.Right)RememberRightWidth();
+        if(e.Key is not (Key.Left or Key.Right))return;
+        if(s==LeftSplit)RememberLeftWidth();else RememberRightWidth();
     }
     private void ResetRightWidth(object s,MouseButtonEventArgs e)
     {
@@ -181,6 +209,7 @@ public partial class MainWindow
     private void KeyPressed(object s,KeyEventArgs e)
     {
         if(e.Key==Key.ImeProcessed)return;
+        if(projectPress!=null && e.Key==Key.Escape){CancelProjectDrag();e.Handled=true;return;}
         if(dragCandidate!=null && e.Key==Key.Escape){CancelPaperDrag();e.Handled=true;return;}
         if(protection!=null)
         {
@@ -328,13 +357,16 @@ public partial class MainWindow
         // A WebView2 uses a child HWND. Keep the splitter outside its client rectangle.
         Reading.Margin=LibraryPanel.Margin=new Thickness(0,0,middle && right?RightSplit.Width:0,0);
         ToolContent.Margin=w<730?new Thickness(8):new Thickness(36,22,36,22);
-        LeftWidth.MinWidth=left && middle?174:0;
-        LeftWidth.MaxWidth=left && middle?Math.Clamp(w-775,174,294):double.PositiveInfinity;
+        double available=Math.Max(0,w-24);
+        double reserved=libraryWeb?720:right?752:460;
+        LeftWidth.MinWidth=left && middle?220:0;
+        LeftWidth.MaxWidth=left && middle?Math.Clamp(available-reserved,220,420):double.PositiveInfinity;
         LeftWidth.Width=left?(middle?new(Math.Min(sidebar,LeftWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
-        MiddleWidth.MinWidth=middle && right?(libraryWeb?360:460):0;
+        double afterLeft=available-(left && middle?LeftWidth.Width.Value:0);
+        MiddleWidth.MinWidth=middle && right?(libraryWeb?360:Math.Clamp(afterLeft-292,360,460)):0;
         MiddleWidth.Width=middle || tools?new(1,GridUnitType.Star):new(0);
         RightWidth.MinWidth=middle && right?(libraryWeb?360:side?430:292):0;
-        RightWidth.MaxWidth=middle && libraryWeb?Math.Max(360,w-(left?LeftWidth.Width.Value:0)-380):middle && !side?Math.Max(292,Math.Min(720,w-(left?LeftWidth.Width.Value:0)-480)):double.PositiveInfinity;
+        RightWidth.MaxWidth=middle && libraryWeb?Math.Max(360,afterLeft-360):middle && !side?Math.Max(292,Math.Min(720,afterLeft-MiddleWidth.MinWidth)):double.PositiveInfinity;
         RightWidth.Width=right?(middle?new(libraryWeb?Math.Clamp(w*webFraction,360,RightWidth.MaxWidth):side?Math.Clamp(w*webFraction,430,w-480):Math.Min(detailWidth,RightWidth.MaxWidth)):new(1,GridUnitType.Star)):new(0);
         CompactDetails.Visibility=Show(!libraryWeb && (!Inspector.IsVisible || compact));
         UpdateSearchContext();

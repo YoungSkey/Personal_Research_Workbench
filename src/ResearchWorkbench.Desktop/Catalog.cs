@@ -36,11 +36,6 @@ public partial class MainWindow
     private static string Dot(string text)=>text.Length==0?"Transparent":
         text=="精读"?"#1863BB":text=="综述"?"#846BC1":text=="待复现"?"#0B9276":
         new[]{"#2275BF","#068477","#8866C0","#CC8438","#CB5A69"}[text.Sum(c=>(int)c)%5];
-    private sealed record ProjectLine(ProjectRef Project,int Count)
-    {
-        public string Indented=>new string('　',Math.Min(3,Project.Path.Split(" / ").Length-1))+Project.Name;
-        public string Tooltip=>Project.Path+(Project.Description==""?"":"\n"+Project.Description);
-    }
     private sealed record TagLine(string Name,int Count,string Color);
     private sealed record PaperLine(PaperView Paper,string Project)
     {
@@ -96,17 +91,22 @@ public partial class MainWindow
         rendering=true;
         try
         {
-            if(!ReferenceEquals(facetSource,catalog))
+            // Empty catalogs can share the same array across reloads. Project metadata changes independently.
+            bool papersChanged=!ReferenceEquals(facetSource,catalog);
+            if(papersChanged || !ReferenceEquals(projectSource,vm.Projects))
             {
-                var counts=catalog.SelectMany(p=>p.Projects).CountBy(p=>p).ToDictionary();
-                projectLines=vm.Projects.Select(p=>new ProjectLine(p,counts.GetValueOrDefault(p.Id))).ToArray();
+                projectTree=new ProjectTree(vm.Projects,catalog);
+                collapsedProjects.RemoveWhere(id=>projectTree.Find(id)==null);
+                BuildProjectRows();
+                projectSource=vm.Projects;
+            }
+            if(papersChanged)
+            {
                 tagLines=catalog.SelectMany(LabelsFor).GroupBy(t=>t).OrderByDescending(g=>g.Count())
                     .Select(g=>new TagLine(g.Key,g.Count(),Dot(g.Key))).ToArray();
                 facetSource=catalog;
             }
-            var projects=projectLines;
-            Projects.ItemsSource=projects;
-            Projects.SelectedItem=filter=="project"?projects.FirstOrDefault(p=>p.Project.Id==vm.Scope?.Id):null;
+            BindProjectRows();
             var labels=tagLines;
             Tags.ItemsSource=labels;
             Tags.SelectedItem=labels.FirstOrDefault(t=>t.Name==tag);
@@ -118,11 +118,13 @@ public partial class MainWindow
             Highlight(MissingNav,filter=="missing");Highlight(HistoryNav,filter=="recent");Highlight(TrashNav,filter=="trash");
             LibraryTitle.Text=filter switch{"trash"=>"回收站","project"=>vm.Scope?.Name,"recent"=>"最近阅读","inbox"=>"未分类文献",
                 "missing"=>"待补全文","tag"=>"#"+tag,_=>"全部文献"};
-            LibraryTitle.ToolTip=LibraryTitle.Text;
+            LibraryTitle.ToolTip=filter=="project"?vm.Scope?.Path:LibraryTitle.Text;
+            UpdateTitleWidth();
+            var branch=filter=="project"?projectTree.Find(vm.Scope?.Id):null;
             string term=filter=="trash"?"":LibraryQuery.Trim();
             IEnumerable<PaperView> items=filter switch
             {
-                "trash"=>trash,"project"=>catalog.Where(p=>p.Projects.Contains(vm.Scope?.Id)),
+                "trash"=>trash,"project"=>catalog.Where(p=>branch?.Includes(p.Id)==true),
                 "tag"=>catalog.Where(p=>LabelsFor(p).Contains(tag)),
                 "recent"=>catalog.Where(p=>p.Last!=null).OrderByDescending(p=>p.LastRead),
                 "inbox"=>catalog.Where(p=>p.Projects.Length==0),
@@ -193,6 +195,7 @@ public partial class MainWindow
         if(choice=="trash" && LibraryBrowserVisible)CloseLibraryBrowser();
         if(!LibraryBrowserVisible)vm.Reset();vm.Scope=project;
         filter=choice;tag=label;stateFilter=null;
+        if(project!=null)RevealProject(project.Id);
         resultIndex=0;
         if(choice=="trash"){rendering=true;try{TrashTypeFilter.SelectedIndex=0;}finally{rendering=false;}}
         ClearRefinements();
@@ -297,8 +300,8 @@ public partial class MainWindow
         if(Inspected is not {} p)return;
         bool deleting=p.Deleted==null;
         if(deleting && reader.EditorPaperId==p.Id){ShowEditingMark();return;}
-        if(deleting && MessageBox.Show(this,$"将「{p.Title}」移至回收站？可随时恢复，原始文件将保留。",
-            "移至回收站",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        if(deleting && !Notice.Ask(this,$"将「{p.Title}」移至回收站？可随时恢复，原始文件将保留。",
+            "移至回收站","移至回收站",NoticeKind.Confirmation))return;
         await FlushNotesAsync();
         if(vm.Current?.Id==p.Id)await RememberAsync();
         var current=deleting?await library.GetAsync(p.Id):p;
@@ -348,8 +351,8 @@ public partial class MainWindow
     private void PurgeClick(object s,RoutedEventArgs e)=>Run(async ()=>{
         if(SelectedTrashedPresentation is {DeletedAt:long deletedAt} ppt)
         {
-            if(MessageBox.Show(this,$"永久删除「{ppt.Title}」及其受管副本？此操作不可撤销，库外原文件不受影响。",
-                "永久删除 PPT",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(!Notice.Ask(this,$"永久删除「{ppt.Title}」及其受管副本？此操作不可撤销，库外原文件不受影响。",
+                "永久删除 PPT","永久删除",NoticeKind.Destructive))return;
             int pending=await library.PurgePresentationAsync(ppt.Id,deletedAt);
             await ReloadCatalogAsync();
             if(presentationWindow!=null)await presentationWindow.RefreshLibraryAsync();

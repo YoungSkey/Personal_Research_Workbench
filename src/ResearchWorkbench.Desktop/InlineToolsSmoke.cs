@@ -109,8 +109,8 @@ public partial class MainWindow
         Verify(reader.Position.Page==5,"Restoring right pane preserves adjusted width and reading position");
         RightSplit.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left)
             {RoutedEvent=Control.MouseDoubleClickEvent});
-        await UntilAsync(()=>Math.Abs(Inspector.ActualWidth-336)<2);
-        Verify(true,"Double click on divider restores default width");
+        await UntilAsync(()=>Math.Abs(Inspector.ActualWidth-320)<2);
+        Verify(true,"Double click on divider restores the 320 DIP details pane");
         ShowNotes(this,new());
         await CaptureAsync("reading-tools");
         Width=980;

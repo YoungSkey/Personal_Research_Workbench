@@ -34,35 +34,13 @@ public partial class MainWindow
         Edit(paper.Fields,paper.Review,projectIds:paper.Projects);
     });
 
-    private void EditProjectRow(object sender,RoutedEventArgs e)
+    private async Task ProjectDialogAsync(ProjectRef? project,ProjectRef? initialParent=null)
     {
-        if(sender is FrameworkElement {DataContext:ProjectLine line})Run(()=>ProjectDialogAsync(line.Project));
-        e.Handled=true;
-    }
-    private void DeleteProjectRow(object sender,RoutedEventArgs e)
-    {
-        if(sender is FrameworkElement {DataContext:ProjectLine line})Run(()=>DeleteProjectAsync(line.Project));
-        e.Handled=true;
-    }
-
-    private async Task ProjectDialogAsync(ProjectRef? project)
-    {
-        var excluded=new HashSet<string>();
-        if(project!=null)
-        {
-            excluded.Add(project.Id);
-            var descendants=vm.Projects.ToLookup(x=>x.ParentId);
-            var queue=new Queue<string>();
-            queue.Enqueue(project.Id);
-            while(queue.TryDequeue(out var parentId))
-                foreach(var child in descendants[parentId])
-                    if(excluded.Add(child.Id))queue.Enqueue(child.Id);
-        }
-        var parents=vm.Projects.Where(p=>!excluded.Contains(p.Id)).ToArray();
+        var parents=ParentChoices(project);
         bool create=project==null;
-        var dialog=new LibraryDialog(this,create?"新建课题":"修改课题","同一层级的课题名不能重复。移动时，子课题随父课题一起移动。",create?"创建课题":"保存修改");
+        var dialog=new LibraryDialog(this,initialParent!=null?"新建子课题":create?"新建课题":"修改课题","同一层级的课题名不能重复。移动时会一并移动子课题。",create?"创建课题":"保存修改");
         dialog.Choose("上级课题",["独立课题（顶层）",..parents.Select(p=>p.Path)],
-            Array.FindIndex(parents,p=>p.Id==project?.ParentId)+1);
+            Array.FindIndex(parents,p=>p.Id==(project?.ParentId??initialParent?.Id))+1);
         dialog.TextInputField("课题名称",project?.Name??"");
         dialog.ProjectAppearance(project?.Description??"",project?.Color??"#527CA8");
         string? Parent()=>dialog.Choice.SelectedIndex>0?parents[dialog.Choice.SelectedIndex-1].Id:null;
@@ -73,7 +51,8 @@ public partial class MainWindow
             bool color=System.Text.RegularExpressions.Regex.IsMatch(dialog.ProjectColor.Text,@"\A#[0-9a-fA-F]{6}\z");
             dialog.Confirm.IsEnabled=validName && color && dialog.Choice.SelectedIndex>=0;
             dialog.Summary.Text=!validName?"请输入本层未使用的课题名称。":!color?"请输入有效的 #RRGGBB 颜色代码。":"";
-            dialog.Summary.Visibility=Show(dialog.Summary.Text!="");
+            dialog.Summary.Foreground=(System.Windows.Media.Brush)dialog.FindResource("Danger");
+            dialog.Summary.Visibility=Show(dialog.Summary.Text!="" && (name.Length>0 || !color));
         }
         dialog.Input.TextChanged+=(_,_)=>Validate();
         dialog.ProjectColor.TextChanged+=(_,_)=>Validate();
@@ -89,10 +68,21 @@ public partial class MainWindow
             id=project.Id;
             await library.ChangeProjectAsync(project,name,parent,description:dialog.ProjectDescription.Text,color:dialog.ProjectColor.Text);
         }
+        await RefreshProjectAsync(id);
+        vm.Message=create?"课题已创建。":"已更新课题。";
+    }
+
+    private async Task RefreshProjectAsync(string id)
+    {
         vm.Projects=await library.ProjectsAsync();
         await ReloadCatalogAsync();
         SelectFilter("project",vm.Projects.Single(x=>x.Id==id));
-        vm.Message=create?"课题已创建。":"已更新课题。";
+        if(Projects.SelectedItem is ProjectLine selected)
+        {
+            Projects.ScrollIntoView(selected);
+            Projects.UpdateLayout();
+            (Projects.ItemContainerGenerator.ContainerFromItem(selected) as FrameworkElement)?.BringIntoView();
+        }
     }
 
     private async Task DeleteProjectAsync(ProjectRef project)
@@ -209,9 +199,9 @@ public partial class MainWindow
         if(!decision.LinkOnly && preview.First.Fields.Note.Length+preview.Second.Fields.Note.Length+2>64002 &&
             preview.First.Fields.Note!="" && preview.Second.Fields.Note!="")
         {vm.Message="两条笔记合并后超过长度限制。请先整理笔记，或仅关联版本。";return;}
-        if(!decision.LinkOnly && MessageBox.Show(this,"保留「"+(decision.UseOther.Contains("Title")?preview.Second.Title:preview.First.Title)+
+        if(!decision.LinkOnly && !Notice.Ask(this,"保留「"+(decision.UseOther.Contains("Title")?preview.Second.Title:preview.First.Title)+
             $"」，合并为一条记录并保留 {preview.First.AttachmentCount+preview.Second.AttachmentCount} 个附件。合并后无法自动拆分。",
-            "确认合并",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
+            "确认合并","确认合并",NoticeKind.Warning))return;
         string id=await library.MergeAsync(decision);
         if(!decision.LinkOnly && collected?.Id==other)collected=(id,collected.Value.Parent);
         vm.Reset();
@@ -293,11 +283,11 @@ public partial class MainWindow
     private async Task PurgeSelectedAsync(PaperView item)
     {
         var plan=await library.PlanRemovalAsync(item.Review);
-        if(MessageBox.Show(this,$"「{item.Title}」有 {plan.Files} 份文件，其中 {plan.Shared} 份仍被引用。"+
+        if(!Notice.Ask(this,$"「{item.Title}」有 {plan.Files} 份文件，其中 {plan.Shared} 份仍被引用。"+
             $"\n{(plan.HasNotes?"包含笔记、批注或草稿。":"")}预计可释放 {plan.Reclaimable/1024d:N1} KB。继续清除？",
-            "检查影响",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
-        if(MessageBox.Show(this,"永久清除该条目、笔记及不再引用的受管文件？此操作不可撤销，库外原件不受影响。",
-            "最终确认",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            "检查影响","继续",NoticeKind.Warning))return;
+        if(!Notice.Ask(this,"永久清除该条目、笔记及不再引用的受管文件？此操作不可撤销，库外原件不受影响。",
+            "最终确认","永久删除",NoticeKind.Destructive))return;
         int pending=await library.PurgeAsync(plan);
         await SyncChangesAsync();
         vm.Message=pending==0?"已清除所选条目。":$"条目已清除，仍有 {pending} 个文件待清理。";

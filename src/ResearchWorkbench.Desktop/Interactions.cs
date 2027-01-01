@@ -133,7 +133,7 @@ public partial class MainWindow
     }
     private async Task StopSiteAsync(Site site,bool clear)
     {
-        if(clear && MessageBox.Show(this,"清除该入口下所有网站的浏览数据与会话？不会删除收藏。","退出站点",MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
+        if(clear && !Notice.Ask(this,"退出后将清除该入口下所有网站的浏览数据与登录会话。已保存的收藏会保留。","确认退出站点？","退出站点",NoticeKind.Warning))return;
         if(!browsers.Remove(site,out var browser) && clear && Directory.Exists(library.Paths.Profile(site.ToString())))
         {
             browser=new(site,library.Paths.Profile(site.ToString()),policy,audit,null);
